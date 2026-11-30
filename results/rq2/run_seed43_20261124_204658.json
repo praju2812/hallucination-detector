@@ -1,0 +1,84 @@
+{
+  "seed": 43,
+  "experiment": "C",
+  "run": "run_seed43_20261124_204658",
+  "test": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.5402510616999153,
+      "roc_auc": 0.7223587223587224,
+      "f1": 0.5508021390374331,
+      "threshold": 0.1,
+      "prevalence": 0.2835249042145594,
+      "n": 522,
+      "n_pos": 148
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.3763542577260273,
+      "roc_auc": 0.641764705882353,
+      "f1": 0.4,
+      "threshold": 0.1,
+      "prevalence": 0.19047619047619047,
+      "n": 105,
+      "n_pos": 20
+    },
+    "medhallu": {
+      "pr_auc": 0.9916533406106377,
+      "roc_auc": 0.9895731567403239,
+      "f1": 0.9608433734939759,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 1998,
+      "n_pos": 999
+    }
+  },
+  "test_full": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.4836083457177458,
+      "roc_auc": 0.7043662168915543,
+      "f1": 0.5361534677816036,
+      "threshold": 0.1,
+      "prevalence": 0.29591836734693877,
+      "n": 2450,
+      "n_pos": 725
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.2988314957656062,
+      "roc_auc": 0.6522977827325653,
+      "f1": 0.34782608695652173,
+      "threshold": 0.1,
+      "prevalence": 0.15853658536585366,
+      "n": 246,
+      "n_pos": 39
+    },
+    "medhallu": {
+      "pr_auc": 0.9916615497054603,
+      "roc_auc": 0.9895799999999999,
+      "f1": 0.9608826479438315,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "general": {
+    "ragtruth": {
+      "pr_auc": 0.2350468402741785,
+      "roc_auc": 0.5608183599130674,
+      "f1": 0.296218487394958,
+      "threshold": 0.1,
+      "prevalence": 0.20222222222222222,
+      "n": 1800,
+      "n_pos": 364
+    },
+    "halueval": {
+      "pr_auc": 0.6984749593036729,
+      "roc_auc": 0.665558,
+      "f1": 0.6537931034482759,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "details": "results/rq2/run_seed43_20261124_204658/metrics.json"
+}
