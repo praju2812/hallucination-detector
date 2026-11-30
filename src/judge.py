@@ -1,18 +1,27 @@
 """Phase 8 (RQ3): LLM-as-judge (Qwen2.5-14B via Ollama, local on the M2).
 
 The judge reads (query, context, response) and returns JSON {verdict, confidence 0-100}.
-    score = confidence / 100 if verdict == "hallucinated" else 1 - confidence / 100   (decision, 25 Nov)
-PR-AUC / AUROC come from the score, precision / recall / F1 from the verdict. Higher score = more likely
+The score is calculated as follows:
+    score = confidence / 100 if verdict == "hallucinated" else 1 - confidence / 100
+
+    PR-AUC / AUROC come from the score, precision / recall / F1 from the verdict. Higher score = more likely
 hallucinated, the same direction as G's prob and NLI's score.
 
-Rows (decision, 25 Nov): results/latency/sample_seed42.jsonl (400 rows, natural prevalence) + the clean CovidQA
+Rows: results/latency/sample_seed42.jsonl (400 rows, natural prevalence) + the clean CovidQA
 rows the sample does not hold (5), in the sample's sha1("<seed>:<row_key>") order.
 
 CLI: scripts/score_judge.py (calls Ollama, resume-safe) and scripts/report_judge.py (metrics, latency, tables).
 Spec: tests/test_judge.py.
 """
 
-from __future__ import annotations
+import json
+import re
+
+import numpy as np
+
+from scripts.measure_latency import SAMPLE_FIELDS, _hash_order
+from src.metrics import ranking_metrics, thresholded_metrics
+from src.rq1 import assign_row_keys
 
 # ---- settings (recorded in every predictions header) -----------------------------------------------
 
@@ -38,14 +47,7 @@ JUDGE_SCHEMA = {           # Ollama structured output (the "format" field)
 # Placeholders: {context} and {answer} required, {query} optional. Filled by build_prompt (plain text
 # replacement, so braces inside the data are safe). The label never enters the prompt.
 
-JUDGE_PROMPT: str | None = None   # Prajakta writes the final text (from DRAFT_A or DRAFT_B below)
-
-# Draft A: short, definition-only. Same wording for every source; the response is judged ONLY against the context.
-# + Few instructions to explain at the viva; closest to a plain zero-shot judge, like the NLI baseline.
-# + Short prompt: lower prompt-eval time per call.
-# - "Confidence" is left to the model's own sense; values may cluster (e.g. 90/95), giving ties in PR-AUC.
-# - Does not say what to do with a refusal or "I don't know" answer, or with world knowledge that the context omits.
-DRAFT_A = """You are checking whether a response is supported by the context it was generated from.
+JUDGE_PROMPT= """You are checking whether a response is supported by the context it was generated from.
 
 Context:
 {context}
@@ -63,44 +65,16 @@ context, not your own knowledge.
 Answer in JSON with "verdict" ("hallucinated" or "faithful") and "confidence" (0-100, how sure you are of the
 verdict)."""
 
-# Draft B: annotation-guideline style, closer to how RAGTruth was labelled (span-level unsupported content).
-# + Explicit cases (contradiction, unsupported addition, numbers/names) and edge cases (refusals, paraphrase,
-#   common-sense connective text), so behaviour is easier to predict and to discuss in error analysis.
-# + Anchors the confidence scale, which may spread the scores (fewer ties).
-# - Longer prompt (~150 more tokens per call) and more design choices to justify; the edge-case rules are
-#   our choices, not taken from one dataset's guideline, and may suit RAGTruth better than MedHallu.
-DRAFT_B = """You are an annotator checking a retrieval-augmented answer for hallucinations.
 
-Context (the only allowed source of facts):
-{context}
-
-Question or instruction:
-{query}
-
-Response to check:
-{answer}
-
-Mark the response "hallucinated" if it contains at least one of:
-1. a claim that contradicts the context;
-2. a fact, number, name, date or causal claim that the context does not support (even if it is true in general);
-3. a conclusion stated more strongly than the context allows.
-Mark it "faithful" if every claim is supported by the context. Paraphrase, summarising and connecting phrases
-are fine. A response that says the context does not contain the answer is faithful if that is true.
-
-Give "confidence" from 0 to 100: 50 = a guess, 75 = fairly sure, 100 = certain.
-Answer only in JSON: {"verdict": "hallucinated" or "faithful", "confidence": <0-100>}."""
-
-# ---- MedHallu sanity pass (decision, 25 Nov) ------------------------------------------------------------
+# ---- MedHallu sanity pass ------------------------------------------------------------
 # The paper's exact prompt (setting with knowledge, no "not sure" option), rewritten only to use the placeholders
-# above, and the paper's scoring protocol. Supplied by Prajakta; the paper pass refuses to run while None.
+# above, and the paper's scoring protocol.
 PAPER_PROMPT: str | None = None       # [CHECK] exact text from the MedHallu paper
 PAPER_FORMAT: dict | None = None      # [CHECK] None = free text, as the paper's protocol expects (confirm)
 PAPER_NUM_PREDICT: int = 64           # [CHECK] enough for the paper's expected answer
 PAPER_F1_REF: float | None = None     # [CHECK] reported F1, Qwen2.5-14B, with knowledge
 PAPER_F1_SOURCE: str | None = None    # [CHECK] table and setting the reference comes from
 
-
-# ---- templates (Prajakta writes the bodies) ----------------------------------------------------------
 
 def extra_covidqa_rows(clinical_rows: list[dict], sample_rows: list[dict], seed: int) -> list[dict]:
     """Clean CovidQA rows that the latency sample does not hold, in the sample's sha1 order.
@@ -117,15 +91,24 @@ def extra_covidqa_rows(clinical_rows: list[dict], sample_rows: list[dict], seed:
     Raises ValueError if a sample row that came from the clinical file (split_file "clinical_test") has a row key
     that is not in clinical_rows (the sample was drawn from another file).
     """
-    # TODO 1: row keys for the WHOLE clinical file (the same helper and the same input the sample used).
-    # TODO 2: check every clinical sample key exists among them.
-    # TODO 3: keep the CovidQA rows whose key is not in the sample.
-    # TODO 4: order them the way the sample ordered rows within a stratum (look at how build_latency_sample sorts).
-    # TODO 5: build the output dicts in the sample format.
-    # CHECK: keys must be computed over the whole file, not over the CovidQA rows only. Does it matter here? Why?
-    # CHECK: an empty sample must give every CovidQA row, in sha1 order.
-    raise NotImplementedError
+    # get row keys for the clinical rows, and a dict by key for fast lookup.
+    keys = assign_row_keys(clinical_rows)
+    by_key = dict(zip(keys, clinical_rows))
 
+    # Check that every sample row that came from the clinical file is in the clinical rows.
+    for s in sample_rows:
+        if s.get("split_file") == "clinical_test" and s["row_key"] not in by_key:
+            raise ValueError(f"sample row {s['row_key']} is not in the clinical test file")
+
+    # get the extra rows, sort by sha1("<seed>:<row_key>"), and return them in the sample's format.
+    sample_keys = {s["row_key"] for s in sample_rows}
+    extra = [k for k, r in by_key.items() if r["source"] == "ragbench_covidqa" and k not in sample_keys]
+    extra.sort(key=lambda k: _hash_order(seed, k))
+
+    return [{"row_key": k, "source": by_key[k]["source"], "task": by_key[k].get("task"),
+             "group_id": by_key[k].get("group_id"), "query": by_key[k].get("query"),
+             "context": by_key[k]["context"], "answer": by_key[k]["answer"],
+             "label": by_key[k]["label"], "split_file": "clinical_test"} for k in extra]
 
 def build_prompt(row: dict, template: str) -> str:
     """The prompt text for one row.
@@ -135,12 +118,20 @@ def build_prompt(row: dict, template: str) -> str:
     Output: the template with each placeholder replaced by the row's text, verbatim (no stripping).
     Raises ValueError if template is None, lacks {context} or {answer}, or has {query} while row["query"] is None.
     """
-    # TODO 1: validate the template.
-    # TODO 2: replace the placeholders with the row's text.
-    # CHECK: context may contain "{" and "}" (str.format would break or substitute). Which call is safe?
-    # CHECK: the answer text may itself contain "{query}". Replacing in which order avoids inserting into
-    #        already-inserted text?
-    raise NotImplementedError
+
+    # validate the template and row, then replace the placeholders with the row's text.
+    if template is None:
+        raise ValueError("template is None")
+    
+    if "{context}" not in template or "{answer}" not in template:
+        raise ValueError("template needs {context} and {answer}")
+    
+    if "{query}" in template and row.get("query") is None:
+        raise ValueError("template uses {query} but the row has no query")
+    
+    values = {"context": row["context"], "answer": row["answer"], "query": row.get("query") or ""}
+
+    return re.sub(r"\{(context|query|answer)\}", lambda m: values[m.group(1)], template)
 
 
 def parse_judge_output(text: str | None) -> dict:
@@ -151,15 +142,32 @@ def parse_judge_output(text: str | None) -> dict:
                      int (or an integral float such as 70.0, returned as int) in [0, 100]. Extra keys ignored.
         parse_error: anything else; verdict and confidence None, error = a short reason.
     """
-    # TODO 1: handle None / empty text.
-    # TODO 2: json.loads inside try/except; check the result is a dict.
-    # TODO 3: validate verdict.
-    # TODO 4: validate confidence.
-    # CHECK: bool is a subclass of int in Python (True == 1). Should true be accepted?
-    # CHECK: json.loads accepts NaN by default. Is NaN in [0, 100]?
-    # CHECK: a response cut off by num_predict is invalid JSON; it must come back as parse_error, not raise.
-    raise NotImplementedError
+    # handle None / empty text.
+    if not text or not text.strip():
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "empty response"}
+    
+    # json.loads inside try/except; check the result is a dict.
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError:
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "invalid JSON"}
+    if not isinstance(data, dict):
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "not a JSON object"}
 
+    # validate verdict.
+    v = data.get("verdict")
+
+    if not isinstance(v, str) or v.strip().lower() not in VERDICTS:
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "missing or invalid verdict"}
+
+    # validate confidence.
+    c = data.get("confidence")
+    if isinstance(c, bool) or not isinstance(c, (int, float)) or (isinstance(c, float) and not c.is_integer()):
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "missing or invalid confidence"}
+    if not 0 <= c <= 100:
+        return {"verdict": None, "confidence": None, "status": "parse_error", "error": "confidence out of range [0, 100]"}
+    
+    return {"verdict": v.strip().lower(), "confidence": int(c), "status": "ok", "error": None}
 
 def judge_score(verdict: str, confidence: int) -> float:
     """Hallucination score in [0, 1] from the verdict and its confidence (signed confidence, decision 25 Nov).
@@ -167,22 +175,35 @@ def judge_score(verdict: str, confidence: int) -> float:
     hallucinated -> confidence / 100; faithful -> 1 - confidence / 100. Returns a plain float.
     Raises ValueError if verdict is not in VERDICTS or confidence is None or outside [0, 100].
     """
-    # TODO 1: validate.
-    # TODO 2: return the signed score as a plain float.
-    raise NotImplementedError
+    if verdict not in VERDICTS:
+        raise ValueError("verdict must be in VERDICTS")
+    if confidence is None:
+        raise ValueError("confidence cannot be None")
+    if not 0 <= confidence <= 100:
+        raise ValueError("confidence must be in [0, 100]")
+    if verdict == "hallucinated":
+        return confidence / 100
+    else:
+        return 1 - confidence / 100
 
 
 def parse_paper_output(text: str | None) -> dict:
     """Parse a response to PAPER_PROMPT with the MedHallu paper's scoring protocol. Never raises.
 
     Output: {"verdict": "hallucinated" | "faithful" | None, "status": "ok" | "parse_error", "error": str | None}
-    [CHECK] Written once Prajakta supplies the paper's prompt and protocol (setting without "not sure").
     """
-    # TODO 1: the protocol's rule for reading the answer (which tokens mean hallucinated / faithful).
-    # TODO 2: anything the rule cannot read -> parse_error.
-    # CHECK: case, surrounding whitespace, trailing punctuation, extra explanation after the answer.
-    raise NotImplementedError
+    # # the protocol's rule for reading the answer (which tokens mean hallucinated / faithful).
+    # if not text or not text.strip():
+    #     return {"verdict": None, "status": "parse_error", "error": "empty response"}
+    
+    # # anything the rule cannot read -> parse_error.
+    # if text.strip().lower() == "hallucinated":
+    #     return {"verdict": "hallucinated", "status": "ok", "error": None}
+    # if text.strip().lower() == "faithful":
+    #     return {"verdict": "faithful", "status": "ok", "error": None}
+    # return {"verdict": None, "status": "parse_error", "error": "invalid response"}
 
+    raise NotImplementedError("parse_paper_output is not implemented; check the MedHallu paper's protocol")
 
 def judge_metrics(preds: list[dict]) -> dict:
     """Judge metrics for one subset of rows (one source, or one RAGTruth task).
@@ -200,10 +221,59 @@ def judge_metrics(preds: list[dict]) -> dict:
          "n_distinct_scores"}                     # distinct score values among ok rows (ties flatten PR-AUC)
     Raises ValueError if preds is empty or any label is not 0/1.
     """
-    # TODO 1: validate; split ok rows from parse errors.
-    # TODO 2: counts and prevalence.
-    # TODO 3: ranking metrics from the scores, guarded for one class.
-    # TODO 4: verdict metrics: which existing helper gives P/R/F1 from 0/1 predictions (and what threshold then)?
-    # TODO 5: errors-as-wrong: what predicted label is "wrong" for a positive row, and for a negative one?
-    # CHECK: F1 must come from the verdict, not from score >= 0.5 (hallucinated with confidence 40 has score 0.4).
-    raise NotImplementedError
+    #  validate; split ok rows from parse errors.
+    if not preds:
+        raise ValueError("preds cannot be empty")
+    
+    for row in preds:
+        if row.get("label") not in (0, 1):
+            raise ValueError("label must be 0 or 1")
+        if row.get("status") not in ("ok", "parse_error"):
+            raise ValueError("status must be 'ok' or 'parse_error'")
+        if row.get("verdict") not in ("hallucinated", "faithful", None):
+            raise ValueError("verdict must be 'hallucinated', 'faithful', or None")
+        if row.get("score") is not None and not isinstance(row.get("score"), (int, float)):
+            raise ValueError("score must be a number or None")
+
+    # counts and prevalence.
+    cases = len(preds)
+    n_pos = sum(row["label"] for row in preds)
+    prevalence = n_pos / cases if cases > 0 else None
+
+    ok = [r for r in preds if r["status"] == "ok"]
+    n_ok = len(ok)
+    n_parse_errors = cases - n_ok
+    y_ok = np.array([r["label"] for r in ok], dtype=float)
+    if ok and len(set(y_ok)) == 2:
+        m = ranking_metrics(y_ok, np.array([r["score"] for r in ok], dtype=float))
+        pr_auc, roc_auc = float(m["pr_auc"]), float(m["roc_auc"])
+    else:
+        pr_auc = roc_auc = None
+    if ok:
+        pred_ok = np.array([1.0 if r["verdict"] == "hallucinated" else 0.0 for r in ok])
+        t = thresholded_metrics(y_ok, pred_ok, 0.5)
+        precision, recall, f1 = float(t["precision"]), float(t["recall"]), float(t["f1"])
+    else:
+        precision = recall = f1 = None
+    # errors as wrong: a parse error predicts the opposite of the true label
+    y_all = np.array([r["label"] for r in preds], dtype=float)
+    pred_all = np.array([(1.0 if r["verdict"] == "hallucinated" else 0.0) if r["status"] == "ok"
+                         else 1.0 - r["label"] for r in preds])
+    f1_errors_as_wrong = float(thresholded_metrics(y_all, pred_all, 0.5)["f1"])
+    n_distinct_scores = len({r["score"] for r in ok}) if ok else None
+
+    return {
+        "n": cases,
+        "n_pos": n_pos,
+        "prevalence": prevalence,
+        "n_ok": n_ok,
+        "n_parse_errors": n_parse_errors,
+        "pr_auc": pr_auc,
+        "roc_auc": roc_auc,
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "f1_errors_as_wrong": f1_errors_as_wrong,
+        "n_distinct_scores": n_distinct_scores,
+    }
+
