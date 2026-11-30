@@ -58,7 +58,13 @@ Training run folders (`config_snapshot.json`, `metrics.json`, `predictions.jsonl
 | `nli_baseline.md` | NLI baseline tables. | `scripts/report_nli.py` |
 | LLM judge | To come. | To come |
 
-## 7. RQ3: latency and cost
+## 7. Paired comparisons (RQ2, RQ3)
+
+| File or folder | Contents | Produced by |
+|---|---|---|
+| `paired_bootstrap.md`, `paired_bootstrap.json` | To come. Paired cluster bootstrap (group_id, B = 2000, seed 0) of AUROC and PR-AUC differences NLI - G, NLI - G+C, C - G, G+C - G on clean clinical test and RAGTruth test: per seed, seed-averaged CI, mean +/- SD across seeds. Primary cells pre-specified (30 Nov). Reads existing predictions only. | `scripts/report_paired_bootstrap.py` |
+
+## 8. RQ3: latency and cost
 
 | File or folder | Contents | Produced by |
 |---|---|---|
