@@ -1,84 +1,409 @@
-# Hallucination Detector
+# Hallucination detector for RAG responses
 
-Supervised cross-encoder that classifies an LLM answer as faithful or hallucinated,
-given the context it was meant to be grounded in. The trained classifier is compared
-against reference-free monitoring signals (self-consistency, semantic entropy, NLI
-grounding) and an LLM-as-judge baseline.
+A supervised faithfulness detector: a ModernBERT cross-encoder that scores how likely a retrieval-augmented
+generation (RAG) response is to be unsupported by its retrieved context. It is trained on general data
+(RAGTruth and HaluEval) and evaluated on clinical RAG data (RAGBench PubMedQA and CovidQA, MedHallu).
 
-## Data
+Research questions:
 
-Trained on a unified dataset built from two public sources:
+- **RQ1 Transfer.** How well does the general model (G, trained on RAGTruth + HaluEval) detect hallucinations
+  in clinical RAG responses?
+- **RQ2 Adaptation.** Does clinical training data (C: clinical only; G+C: general + clinical) close the gap,
+  and does it cost general performance?
+- **RQ3 Deployment.** How does the supervised detector compare with a zero-shot NLI baseline and an LLM judge
+  on accuracy, latency and cost?
 
-- **RAGTruth** — real, human-annotated hallucination spans. Joins `response.jsonl` and
-  `source_info.jsonl` on `source_id`. Roughly 30% positive (hallucinated).
-- **HaluEval** — synthetic QA pairs, 50/50 balanced.
+## Headline results
 
-`scripts/build_dataset.py` turns the raw downloads into a unified schema
-(`context`, `answer`, `label`, `source`) and writes train/val/test splits to
-`data/unified/`. 
+All numbers below are copied from the linked reports. Trained models: mean ± SD over seeds 42, 43, 44.
+Clinical sources use the clean clinical test set: test rows that share a question or an 8+ word passage with
+the training data are removed (the full test set is reported alongside in each report).
 
-Raw datasets are not committed; download them from their original
-repositories and run the build script to reproduce the splits. Splitting is
-group-based (GroupShuffleSplit) so the same context never spans train and test,
-which prevents leakage.
+**RQ1 and RQ2: G, C and G+C per source** ([results/rq1_G.md](results/rq1_G.md), [results/rq2.md](results/rq2.md))
 
-Final splits: 25,008 train / 2,784 val / 3,800 test.
+| Source (test set) | Prevalence | AUROC G | AUROC C | AUROC G+C | PR-AUC G | PR-AUC C | PR-AUC G+C |
+|---|---|---|---|---|---|---|---|
+| RAGTruth (test) | 20.2% (364 / 1800) | 0.7609 ± 0.0148 | 0.5496 ± 0.0267 | 0.7851 ± 0.0042 | 0.4813 ± 0.0280 | 0.2281 ± 0.0220 | 0.4934 ± 0.0162 |
+| PubMedQA (clean) | 28.4% (148 / 522) | 0.6007 ± 0.0143 | 0.7128 ± 0.0297 | 0.7412 ± 0.0078 | 0.3766 ± 0.0094 | 0.5078 ± 0.0416 | 0.5338 ± 0.0049 |
+| CovidQA (clean) | 19.0% (20 / 105) | 0.5827 ± 0.1038 | 0.5563 ± 0.0842 | 0.5982 ± 0.0505 | 0.3020 ± 0.1092 | 0.3010 ± 0.0869 | 0.3413 ± 0.0397 |
+| MedHallu (clean) | 50.0% (999 / 1998) | 0.5700 ± 0.0839 | 0.9840 ± 0.0090 | 0.9891 ± 0.0016 | 0.5792 ± 0.0890 | 0.9862 ± 0.0084 | 0.9911 ± 0.0008 |
 
-## Model
+Near-perfect MedHallu scores for C and G+C are flat across difficulty levels and probably reflect the dataset's
+synthetic construction rather than clinical skill (see the dissertation).
 
-`answerdotai/ModernBERT-base`, `max_length: 1024`. The encoder was chosen by
-measurement, not default: a token-length scan on the unified training set showed
-RoBERTa-base at 512 truncated ~21% of pairs, while ModernBERT at 1024 truncates ~5%.
+**RQ3: NLI baseline** ([results/nli_baseline.md](results/nli_baseline.md)). Zero-shot
+DeBERTa-v3-large NLI, AUROC: RAGTruth test 0.7186, clean PubMedQA 0.6244, clean CovidQA 0.7065, clean MedHallu 0.6392.
 
-## Design decisions
+**RQ3: LLM judge on 405 shared rows** ([results/judge.md](results/judge.md)). Qwen2.5-14B (Ollama, Q4_K_M)
+against the other methods on the same rows (the 400-row latency sample plus 5 clean CovidQA rows), AUROC:
 
-- **Cross-encoder, single logit.** One probability per example (sigmoid of the logit),
-  which is what the serving layer will return and what gets calibrated.
-- **Reserve-a-response-budget truncation.** The response is protected up to a token
-  ceiling (`resp_max`), and the context absorbs the truncation. You can't judge an
-  answer you can't fully see, so the response is the last thing cut. The response-length
-  distribution (p99 = 321 tokens) set `resp_max` at 384. Encoding lives in one place
-  (`src/encoding.py`) so training and future serving tokenise identically.
-- **PR-AUC for model selection**, not accuracy, because the classes are imbalanced.
-  `pos_weight` in BCE up-weights the positive class.
-- **Threshold chosen on val, reported on test.** Never picked on test.
+| Stratum | Prevalence | Judge | G | C | G+C | NLI |
+|---|---|---|---|---|---|---|
+| RAGTruth | 0.160 (16 / 100) | 0.776 | 0.820 ± 0.010 | 0.426 ± 0.127 | 0.811 ± 0.021 | 0.710 |
+| PubMedQA | 0.270 (27 / 100) | 0.732 | 0.622 ± 0.016 | 0.700 ± 0.063 | 0.725 ± 0.021 | 0.587 |
+| CovidQA | 0.190 (20 / 105) | 0.781 | 0.583 ± 0.104 | 0.556 ± 0.084 | 0.598 ± 0.051 | 0.706 |
+| MedHallu | 0.520 (52 / 100) | 0.928 | 0.584 ± 0.040 | 0.982 ± 0.016 | 0.980 ± 0.008 | 0.691 |
 
-## Niche-agnostic by design
+Judge comparisons were added after the main analysis and are secondary; see [results/judge.md](results/judge.md).
 
-Trained on RAGTruth/HaluEval. A domain-specific evaluation set can be added as a new
-`source` and evaluated as a held-out slice, or `test_path` pointed at it, with no model
-code changes. The domain is an evaluation lens, not a retrain.
+**RQ3: latency and cost** ([results/latency/](results/latency), [results/judge.md](results/judge.md)). Median
+latency per request, batch size 1, over the 400-row sample: G 0.053 s on a T4 GPU ($0.0088 per 1,000
+requests at the AWS on-demand price recorded in the file), NLI 0.380 s on a T4 ($0.111 per 1,000), judge 9.41 s
+on an Apple M2 GPU (not priced). On the M2 CPU: G 0.192 s, NLI 1.395 s.
 
-## Structure
+**Paired comparisons** ([results/paired_bootstrap.md](results/paired_bootstrap.md)). Paired cluster bootstrap
+(B = 2000) of AUROC differences, the four comparisons fixed before the run:
 
-```
-src/          data.py, encoding.py, model.py, metrics.py, train.py
-scripts/      build_dataset.py
-configs/      base.yaml, test_config.yaml
-data/unified/ train / val / test splits
-```
+| Comparison | Test set | Difference [95% CI] |
+|---|---|---|
+| G+C - G | PubMedQA (clean) | +0.1406 [+0.0741, +0.2049] |
+| NLI - G | PubMedQA (clean) | +0.0237 [-0.0417, +0.0915] |
+| G+C - G | RAGTruth (test) | +0.0241 [+0.0096, +0.0394] |
+| NLI - G | RAGTruth (test) | -0.0424 [-0.0804, -0.0022] |
 
-## Run
+**Figures** ([results/figures/](results/figures)): [RQ1 transfer](results/figures/rq1_transfer_auroc.png),
+[RQ2 adaptation](results/figures/rq2_adaptation.png), [RQ3 accuracy vs latency](results/figures/rq3_frontier.png)
+(PDF versions alongside). An index of every results file and the script that wrote it is in
+[results/README.md](results/README.md).
+
+## Quick check (no GPU, no checkpoints)
+
+Every per-row prediction, run folder and latency measurement behind the results is committed, so the reports
+and figures can be rebuilt on a laptop CPU without training or rescoring anything. From the repository root:
 
 ```bash
-pip install -r requirements.txt
-python -m src.train --config configs/base.yaml
+python -m venv .venv
 ```
 
-Dissertation figures (from the committed results files, written to `results/figures/`):
+```bash
+source .venv/bin/activate
+```
 
 ```bash
 pip install -r requirements-figures.txt
+```
+
+```bash
+python -m pytest tests/
+```
+
+```bash
+python scripts/mvp_check.py
+```
+
+```bash
+python -m scripts.report_rq1
+```
+
+```bash
+python -m scripts.report_rq2
+```
+
+```bash
+python -m scripts.report_nli
+```
+
+```bash
+python -m scripts.report_paired_bootstrap
+```
+
+```bash
+python -m scripts.report_judge
+```
+
+```bash
 python -m scripts.make_figures
 ```
 
-`requirements-figures.txt` adds matplotlib on top of `requirements.txt`, which stays as the Kaggle training
-runs installed it.
+These regenerate every reported table and figure (`results/rq1_G.md`, `rq2.md`, `nli_baseline.md`,
+`paired_bootstrap.md`, `judge.md` with their JSON files, and `results/figures/`) from committed files, in
+place; `git diff` should then show changes only in the provenance fields each output records (git commit,
+dirty flag, creation time).
+`requirements-figures.txt` includes `requirements.txt`.
 
-`configs/test_config.yaml` runs a fast overfit sanity check on a tiny slice, used to
-confirm the training loop is wired correctly before committing to a full run.
+## Repository layout
 
-## Next phase
+```
+app/          Gradio demo and API (app.py), with its own README for a Hugging Face Space
+configs/      training configs: base.yaml (G), c.yaml (C), gc.yaml (G+C), test_config.yaml (smoke test only)
+data/         processed datasets: unified/ (v1 general), unified_v2/ (general with query, used for training), clinical/
+results/      reports (.md), metrics and predictions (.json, .jsonl), latency, figures; indexed in results/README.md
+runs/         training run folders (config snapshot, metrics, predictions, validation history); checkpoints not committed
+scripts/      dataset builds, scoring, reports, latency, figures, analyses (analysis/) and raw-data checks (data_checks/)
+src/          library code: data loading, encoding, model, training, metrics, inference, NLI, judge, bootstrap
+tests/        pytest suite
+utils/        shared I/O helpers
+```
 
-FastAPI endpoint returning the calibrated score, request logging, confidence
-monitoring, and Docker containerisation. Planned, not yet built.
+## Setup
+
+Python 3.12 (local runs; the Kaggle runs used the Kaggle image's Python 3.13). From the repository root:
+
+```bash
+python -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+| File | For | Contents |
+|---|---|---|
+| `requirements.txt` | training, scoring, reports, tests | torch, transformers 5.22.2, scikit-learn, pysbd and others; what the Kaggle runs installed |
+| `requirements-data.txt` | building the clinical dataset (`scripts/build_clinical.py`) | `requirements.txt` + datasets 5.0.0 |
+| `requirements-app.txt` | the demo (`app/app.py`) | `requirements.txt` + gradio 6.32.0 |
+| `requirements-figures.txt` | the figures (`scripts/make_figures.py`) | `requirements.txt` + matplotlib 3.11.2 |
+
+All commands below run from the repository root as modules (`python -m ...`).
+
+## Reproducing the results
+
+Every processed dataset, run folder (without checkpoints), prediction file and report is committed, so each
+step can be re-run on its own from the committed inputs. In order:
+
+### 1. Data
+
+General data (RAGTruth + HaluEval). Clone [RAGTruth](https://github.com/ParticleMedia/RAGTruth) into
+`data/raw/RAGTruth/` and [HaluEval](https://github.com/RUCAIBox/HaluEval) into `data/raw/HaluEval/`, then:
+
+```bash
+python -m scripts.build_dataset --ragtruth-response data/raw/RAGTruth/dataset/response.jsonl --ragtruth-source data/raw/RAGTruth/dataset/source_info.jsonl --halueval data/raw/HaluEval/data/qa_data.json --out-dir data/unified_v2 --v1-dir data/unified --seed 42
+```
+
+Splits are group-based (`group_id`), so rows sharing a context never fall in different splits. The build checks
+that its rows and splits match `data/unified/` before writing.
+
+Clinical data (RAGBench PubMedQA and CovidQA, MedHallu; downloaded from the Hugging Face Hub at pinned revisions):
+
+```bash
+pip install -r requirements-data.txt
+```
+
+```bash
+python -m scripts.build_clinical
+```
+
+This writes `data/clinical/` (train, val, clean test, full test, removed rows, build report).
+
+### 2. Training (Kaggle, T4 GPU)
+
+Each run is a Kaggle notebook with a T4 GPU; notebook templates are in [notebooks/kaggle/](notebooks/kaggle).
+Outputs must go under `/kaggle/working/`. The cells, in order:
+
+```
+!git clone https://github.com/praju2812/hallucination-detector.git /kaggle/working/repo
+%cd /kaggle/working/repo
+!git checkout <git_sha>
+!pip install -q -r requirements.txt
+```
+
+`<git_sha>` pins the code to the commit a reported run was trained at, as recorded in
+`runs/<run>/config_snapshot.json` (`git_sha`): `266b0b3` for the G runs, `525c33c` for the C and G+C runs.
+
+Optional smoke run on tiny data (never reported; use `--base configs/c.yaml` or `configs/gc.yaml` for C or G+C):
+
+```
+!python -m scripts.make_smoke_config --out /kaggle/working/smoke.yaml --out-dir /kaggle/working/smoke
+!python -m src.train --config /kaggle/working/smoke.yaml
+```
+
+Reported runs, one per seed (42, 43, 44) and config (`configs/base.yaml` for G, `configs/c.yaml` for C,
+`configs/gc.yaml` for G+C):
+
+```
+!python -m src.train --config configs/base.yaml --seed 42 --out-dir /kaggle/working/runs
+```
+
+Each run writes `/kaggle/working/runs/run_seed<seed>_<timestamp>/` (checkpoint, config snapshot with git SHA,
+metrics, predictions, validation history). Download the folders into `runs/`.
+
+Measured T4 wall time per seed (`results/kaggle_logs/wall_times_G.json`, `wall_times_C.json`,
+`wall_times_GC.json`): G 4,409 to 4,424 s (about 74 min), C 7,109 to 7,178 s (about 2.0 h), G+C 11,206 to
+11,220 s (about 3.1 h).
+
+Per-source summary of the G runs:
+
+```bash
+python -m scripts.summarize_runs runs --experiment G --out results/phase2_G.md
+```
+
+### 3. Scoring
+
+G on the clinical validation and full test sets, once per G run (needs `runs/<run>/best.pt`):
+
+```bash
+python -m scripts.score_rq1 --run-dir runs/run_seed42_20261120_225509 --parity 100
+```
+
+(repeat with `runs/run_seed43_20261121_000845` and `runs/run_seed44_20261121_012213`). C and G+C are scored on
+the clinical and general test sets during training, so they need no separate step.
+
+Zero-shot NLI baseline (the reported run used a T4 GPU):
+
+```bash
+python -m scripts.score_nli
+```
+
+LLM judge, with a local [Ollama](https://ollama.com) server running (`ollama serve`) and the model pulled
+(`ollama pull qwen2.5:14b`). The judge rows are built from the committed latency sample
+`results/latency/sample_seed42.jsonl`. Both passes resume if interrupted:
+
+```bash
+python -m scripts.score_judge --pass main
+```
+
+```bash
+python -m scripts.score_judge --pass determinism
+```
+
+### 4. Reports
+
+```bash
+python -m scripts.report_rq1
+```
+
+```bash
+python -m scripts.report_rq2
+```
+
+```bash
+python -m scripts.report_nli
+```
+
+```bash
+python -m scripts.report_paired_bootstrap
+```
+
+```bash
+python -m scripts.report_judge
+```
+
+These write `results/rq1_G.md`, `results/rq2.md`, `results/nli_baseline.md`, `results/paired_bootstrap.md` and
+`results/judge.md`, with their JSON files. `report_judge` also writes the judge latency file
+`results/latency/judge_m2-metal.json` from the judge's recorded request timings.
+
+Truncation at the 1,024-token input length (`results/phase1_truncation.md`, `results/truncation_clinical.md`):
+
+```bash
+python -m scripts.report_truncation --config configs/base.yaml --data-dir data/unified_v2
+```
+
+```bash
+python -m scripts.report_truncation --config configs/base.yaml --data-dir data/clinical
+```
+
+### 5. Latency
+
+All methods are timed on the same committed 400-row sample, one request at a time. On a local CPU (the
+reported runs used an Apple M2):
+
+```bash
+python -m scripts.measure_latency --method g --device cpu --checkpoint runs/run_seed43_20261121_000845/best.pt --tag m2-cpu
+```
+
+```bash
+python -m scripts.measure_latency --method nli --device cpu --tag m2-cpu
+```
+
+On a Kaggle T4 (with cost per 1,000 requests from a stated hourly price), print the notebook cells:
+
+```bash
+python -m scripts.measure_latency --print-kaggle
+```
+
+Each output file records the exact command, hardware, sample sha1 and git SHA it was produced with.
+
+### 6. Figures
+
+Run after the reports and latency files exist:
+
+```bash
+pip install -r requirements-figures.txt
+```
+
+```bash
+python -m scripts.make_figures
+```
+
+This writes `results/figures/` (PDF and 300-dpi PNG per figure, plus `manifest.json` listing every input file
+with its sha1 and every plotted value). Every plotted value is read from the committed results files.
+
+## Demo and API
+
+A Gradio app serves one trained run (default: the seed 43 G run) and returns the probability that a response is
+hallucinated, the label at the run's validation-tuned threshold, and optionally the NLI score.
+
+```bash
+pip install -r requirements-app.txt
+```
+
+```bash
+python -m app.app --run-dir runs/run_seed43_20261121_000845
+```
+
+Open http://127.0.0.1:7860. The run folder needs `config_snapshot.json`, `metrics.json` and `best.pt` (or pass
+the weights with `--checkpoint`, or a Hugging Face model repo with `--hub-repo`). The same endpoint is
+callable from Python (`gradio_client` is installed with gradio). The question, context and response below are
+illustrative input, not taken from the datasets:
+
+```python
+from gradio_client import Client
+
+client = Client("http://127.0.0.1:7860/")
+# Illustrative input
+prob, label, details = client.predict(
+    "What is the first-line treatment for type 2 diabetes?",          # question
+    "Metformin is recommended as first-line therapy for most adults.",  # retrieved context
+    "Insulin is the first-line treatment.",                           # response to check
+    False,                                                            # also score with the NLI baseline
+    api_name="/score",
+)
+# details: {"prob", "label", "threshold", "model_id"} (plus "nli" when requested)
+```
+
+Deployment to a Hugging Face Space is described in [app/README.md](app/README.md). This is a research
+prototype, not a clinical tool.
+
+## Testing
+
+```bash
+python -m pytest tests/
+```
+
+```bash
+python scripts/mvp_check.py
+```
+
+`mvp_check.py` is a read-only audit of the committed data, runs and results (data splits, input encoding,
+seed runs, RQ1 and RQ2 metrics, NLI baseline); every line should read PASS.
+
+## Data sources and licences
+
+| Resource | Used for | Licence |
+|---|---|---|
+| [RAGTruth](https://github.com/ParticleMedia/RAGTruth) | general training and test data | MIT |
+| [HaluEval](https://github.com/RUCAIBox/HaluEval) (QA subset) | general training and test data | MIT |
+| [RAGBench](https://huggingface.co/datasets/rungalileo/ragbench) (PubMedQA, CovidQA) | clinical data | CC BY 4.0 |
+| [MedHallu](https://huggingface.co/datasets/UTAustin-AIHealth/MedHallu) | clinical data | MIT |
+| [ModernBERT-base](https://huggingface.co/answerdotai/ModernBERT-base) | base encoder | Apache 2.0 |
+| [DeBERTa-v3-large NLI](https://huggingface.co/MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli) | NLI baseline | MIT |
+| [Qwen2.5-14B](https://ollama.com/library/qwen2.5) (via Ollama) | LLM judge | Apache 2.0 |
+
+The files in `data/` are derived from these datasets and remain under their original licences; RAGBench-derived
+rows require attribution to the RAGBench authors.
+
+## AI assistance
+
+The study design, methods and evaluation decisions are the author's. The author wrote the core logic of several
+modules (for example the RQ1 metrics, checkpoint loading and the cluster bootstrap) from specifications and tests,
+and directed, reviewed, tested and verified all code. Claude Code (Anthropic) assisted with implementing the
+remaining code, the test suites and the documentation; Claude (Anthropic) was used for planning and for reviewing
+methods and results.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE).
