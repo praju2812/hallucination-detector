@@ -1,5 +1,5 @@
 {
-  "git_sha": "8c4095a",
+  "git_sha": "60740ce",
   "git_dirty": false,
   "command": "python -m scripts.make_figures ",
   "sd": "sample SD (n - 1) across seeds, src.rq1.spread",
@@ -939,7 +939,7 @@
     },
     "paired_forest": [
       {
-        "block": "primary",
+        "block": "primary (pre-specified)",
         "comparison": "G+C - G",
         "source": "ragbench_pubmedqa",
         "point": 0.14056101556101563,
@@ -948,7 +948,7 @@
         "n": 522
       },
       {
-        "block": "primary",
+        "block": "primary (pre-specified)",
         "comparison": "G+C - G",
         "source": "ragtruth",
         "point": 0.024139857357127537,
@@ -957,7 +957,7 @@
         "n": 1800
       },
       {
-        "block": "primary",
+        "block": "primary (pre-specified)",
         "comparison": "NLI - G",
         "source": "ragbench_pubmedqa",
         "point": 0.023738979621332645,
@@ -966,7 +966,7 @@
         "n": 522
       },
       {
-        "block": "primary",
+        "block": "primary (pre-specified)",
         "comparison": "NLI - G",
         "source": "ragtruth",
         "point": -0.04237739396165574,
@@ -1017,12 +1017,21 @@
       "split": "train",
       "general": {
         "n": 25008,
+        "n_by_source": {
+          "halueval": 16200,
+          "ragtruth": 8808
+        },
         "mean_2sd": 1020.790412798618,
         "p95": 1034.6499999999978,
         "pct_over_window": 5.106365962891875
       },
       "clinical": {
         "n": 37114,
+        "n_by_source": {
+          "medhallu": 16262,
+          "ragbench_covidqa": 1252,
+          "ragbench_pubmedqa": 19600
+        },
         "mean_2sd": 840.0993277769567,
         "p95": 811.0,
         "pct_over_window": 0.5334914048606995
