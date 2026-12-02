@@ -12,7 +12,8 @@ decision D5), so the figures agree with results/rq2.md and results/judge.md.
                          Two panels: clean PubMedQA, RAGTruth. Marker shape = hardware; one shared legend; cost
                          per 1,000 requests annotated at the T4 points the latency files price. G, C and G+C share
                          G's T4 latency and are dodged on the plot only (DODGE); the manifest keeps the measured
-                         latency. Footnote: the judge's paired interval against G+C (judge metrics bootstrap).
+                         latency. The manifest records the half-width of the judge's paired interval against G+C
+                         (judge metrics bootstrap) for the caption.
     rq1 and rq2 bars also show each seed as a dot.
 
 Output (--out, default results/figures): <name>.pdf and <name>.png (300 dpi) per figure, and manifest.json
@@ -58,9 +59,9 @@ FRONTIER_POINTS = [("G", "g_t4", "g"), ("C", "g_t4", "c"), ("G+C", "g_t4", "gc")
 SEED_KEYS = {"g", "c", "gc"}  # strata entries holding a seed spread rather than one value
 # G, C and G+C sit at the same (G's) T4 latency; on the plot only, they are spread by these multiplicative factors
 # on the log x axis so the three markers do not overlap. The data and manifest keep the measured latency.
-DODGE = {"G": 1 / 1.15, "C": 1.0, "G+C": 1.15}
+DODGE = {"G": 1 / 1.2, "C": 1.0, "G+C": 1.2}
 FRONTIER_YLIM = (0.25, 1.0)
-JUDGE_CI_COMPARISON = "Judge - G+C"  # footnote: width of the judge's paired interval against G+C
+JUDGE_CI_COMPARISON = "Judge - G+C"  # manifest only: the judge's paired interval against G+C, for the caption
 
 STYLE = {
     "font.family": "sans-serif",
@@ -117,8 +118,8 @@ def _same(values: list, what: str):
 
 
 def fmt_cost(cost: float) -> str:
-    """Cost per 1,000 requests in USD, 3 significant figures."""
-    return f"{cost:.3g}"
+    """Cost per 1,000 requests in USD, 2 significant figures, trailing zeros kept (0.0104 -> "0.010")."""
+    return f"{cost:#.2g}".rstrip(".")
 
 
 # ---- loaders --------------------------------------------------------------------------------------------------
@@ -328,8 +329,8 @@ def plot_rq2(d: dict):
     return fig
 
 
-def _cost_note(cost: float) -> str:
-    return f"${fmt_cost(cost)} per 1k"
+def _cost_note(who: str, cost: float) -> str:
+    return f"{who}: ${fmt_cost(cost)} per 1k"
 
 
 @matplotlib.rc_context(STYLE)
@@ -352,11 +353,11 @@ def plot_frontier(d: dict):
         top = max(p["auroc"] + (p["auroc_sd"] or 0) for p in g_family)
         g_cost = g_family[0]["cost_per_1000"]
         if g_cost is not None:
-            ax.annotate(_cost_note(g_cost), xy=(g_family[0]["median_latency_s"], top), xytext=(0, 4),
-                        textcoords="offset points", ha="center", va="bottom", fontsize=7, gid="cost_g")
+            ax.annotate(_cost_note("G, C, G+C", g_cost), xy=(g_family[0]["median_latency_s"], top), xytext=(-12, 5),
+                        textcoords="offset points", ha="left", va="bottom", fontsize=7, gid="cost_g")
         nli = [p for p in st["points"] if p["latency_file"] == "nli_t4"]
         if nli and nli[0]["cost_per_1000"] is not None:
-            ax.annotate(_cost_note(nli[0]["cost_per_1000"]), xy=(nli[0]["median_latency_s"], nli[0]["auroc"]),
+            ax.annotate(_cost_note("NLI", nli[0]["cost_per_1000"]), xy=(nli[0]["median_latency_s"], nli[0]["auroc"]),
                         xytext=(0, -8), textcoords="offset points", ha="center", va="top", fontsize=7,
                         gid="cost_nli")
         _chance(ax)
@@ -380,17 +381,7 @@ def plot_frontier(d: dict):
     fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, -0.04),
                handletextpad=0.4, columnspacing=1.0)
 
-    ns = {d["strata"][s]["n"] for s in FRONTIER_STRATA}
-    rows = (f"{ns.pop()} rows per panel" if len(ns) == 1 else
-            "rows per panel: " + ", ".join(f"{DISPLAY[s]} {d['strata'][s]['n']}" for s in FRONTIER_STRATA))
-    ci = " and ".join(f"±{d['strata'][s]['judge_vs_gc_auroc_ci']['half_width']:.2f} ({DISPLAY[s]})"
-                      for s in FRONTIER_STRATA)
-    _footnote(fig, -0.14,
-              f"{rows}. G, C and G+C share G's T4 latency (same architecture) and are offset horizontally for "
-              "visibility only.\n"
-              f"Paired 95% intervals for the judge against G+C (AUROC difference) span {ci} (results/judge.md).\n"
-              "Error bars: SD across seeds. Cost per 1,000 requests at the AWS on-demand T4 price; "
-              "M2 runs are not priced.")
+    _footnote(fig, -0.14, "G, C and G+C share G's T4 latency (same architecture); offset horizontally for visibility.")
     return fig
 
 

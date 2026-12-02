@@ -347,7 +347,7 @@ def test_frontier_points_equal_json(tmp_path):
 def test_frontier_dodge_is_applied_and_true_latency_kept(tmp_path):
     paths = build_tree(str(tmp_path))
     data = mf.load_frontier(paths["judge_metrics"], paths["latency_dir"])
-    assert mf.DODGE["C"] == 1.0 and mf.DODGE["G"] < 1.0 < mf.DODGE["G+C"]
+    assert mf.DODGE == {"G": pytest.approx(1 / 1.2), "C": 1.0, "G+C": pytest.approx(1.2)}
     fig = mf.plot_frontier(data)
     pts = _points(fig.axes[0])
     xs = [pts[lb][0] for lb in pts if lb.split(" (")[0] in ("G", "C", "G+C") and "T4" in lb]
@@ -371,8 +371,8 @@ def test_frontier_cost_annotations(tmp_path):
     fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
     for ax, src in zip(fig.axes, STRATA):
         (g_note,), (nli_note,) = _by_gid(ax, "cost_g"), _by_gid(ax, "cost_nli")
-        assert f"${mf.fmt_cost(COST['g_t4'][src])}" in g_note.get_text()
-        assert f"${mf.fmt_cost(COST['nli_t4'][src])}" in nli_note.get_text()
+        assert g_note.get_text() == f"G, C, G+C: ${mf.fmt_cost(COST['g_t4'][src])} per 1k"
+        assert nli_note.get_text() == f"NLI: ${mf.fmt_cost(COST['nli_t4'][src])} per 1k"
         assert g_note.xy[0] == pytest.approx(LAT["g_t4"][src])      # placed at the G-family cluster
         assert nli_note.xy[0] == pytest.approx(LAT["nli_t4"][src])  # and at the T4 NLI point
         assert len([t for t in ax.texts if "$" in t.get_text()]) == 2  # no cost elsewhere
@@ -391,19 +391,27 @@ def test_frontier_shared_legend(tmp_path):
 def test_frontier_footnote(tmp_path):
     paths = build_tree(str(tmp_path))
     fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
-    note = _fig_text(fig, "footnote")
-    assert "Batch" not in note
-    assert "100 rows per panel" in note
-    assert "offset" in note and "share G's T4 latency" in note
+    assert _fig_text(fig, "footnote") == ("G, C and G+C share G's T4 latency (same architecture); "
+                                          "offset horizontally for visibility.")
+
+
+def test_frontier_interval_half_widths_in_manifest(tmp_path):
+    paths = build_tree(str(tmp_path))
+    out = str(tmp_path / "figures")
+    mf.main(_argv(paths, out))
+    with open(os.path.join(out, "manifest.json")) as f:
+        man = json.load(f)
     for src in STRATA:
-        hw = (JGC_CI[src]["hi"] - JGC_CI[src]["lo"]) / 2
-        assert f"±{hw:.2f}" in note
-    assert "results/judge.md" in note
+        ci = man["figures"]["rq3_frontier"][src]["judge_vs_gc_auroc_ci"]
+        assert ci["comparison"] == "Judge - G+C"
+        assert ci["half_width"] == pytest.approx((JGC_CI[src]["hi"] - JGC_CI[src]["lo"]) / 2)
 
 
-def test_fmt_cost():
-    assert mf.fmt_cost(0.010438674937749656) == "0.0104"
-    assert mf.fmt_cost(0.16070855248566698) == "0.161"
+def test_fmt_cost():  # 2 significant figures, trailing zeros kept
+    assert mf.fmt_cost(0.010438674937749656) == "0.010"
+    assert mf.fmt_cost(0.16070855248566698) == "0.16"
+    assert mf.fmt_cost(0.009244649728332619) == "0.0092"
+    assert mf.fmt_cost(12.3) == "12"
 
 
 def test_frontier_sample_sha_mismatch_raises(tmp_path):
@@ -472,4 +480,5 @@ def test_committed_results_plot_their_json_values():
                 assert f"${mf.fmt_cost(lj['cost']['per_source_cost_per_1000'][src])}" in note.get_text()
         diff = [c for c in jm["bootstrap"]["sources"][src]["comparisons"]
                 if c["name"] == "Judge - G+C"][0]["summary"]["seed_averaged"]["roc_auc"]["diff"]
-        assert f"±{(diff['hi'] - diff['lo']) / 2:.2f}" in _fig_text(fig, "footnote")
+        hw = mf.load_frontier(REAL["judge_metrics"], REAL["latency_dir"])["strata"][src]["judge_vs_gc_auroc_ci"]
+        assert hw["half_width"] == pytest.approx((diff["hi"] - diff["lo"]) / 2)
