@@ -271,11 +271,14 @@ def _seed_dots(ax, xs: list, values: dict):
                gid="seeds", label="_nolegend_")
 
 
-def _footnote(fig, y: float, text: str):
-    fig.text(0.5, y, text, ha="center", va="top", fontsize=7, gid="footnote")
+def _source_ticks(d: dict) -> list[str]:
+    """Tick label per source: name, test set (RAGTruth test or clean clinical test), n."""
+    return [f"{DISPLAY[s]}\n{'test' if s == 'ragtruth' else 'clean test'}\nn={d['n'][s]}" for s in SOURCES]
 
 
-BAR_NOTE = "Bars: mean across seeds; error bars: SD; dots: individual seeds. Dotted line: AUROC 0.5 (chance)."
+SEED_HANDLE = dict(linestyle="none", marker="o", markersize=3, color="black")
+CHANCE_HANDLE = dict(color="#555555", linestyle=":", linewidth=0.8)
+CHANCE_LABEL = "chance (AUROC 0.5)"
 
 
 @matplotlib.rc_context(STYLE)
@@ -286,11 +289,11 @@ def plot_rq1(d: dict):
     ax.bar(x, means, yerr=sds, width=0.6, color=COLOURS["G"], label="G", **BAR_KW)
     _seed_dots(ax, x, d["auroc"])
     _chance(ax)
-    ax.set_xticks(x, [f"{DISPLAY[s]}\n{'test' if s == 'ragtruth' else 'clean test'}\nn={d['n'][s]}"
-                      for s in SOURCES])
+    ax.set_xticks(x, _source_ticks(d))
     ax.set_ylim(0, 1)
-    ax.set_ylabel("AUROC")
-    _footnote(fig, -0.16, f"G, {len(d['runs'])} seeds. {BAR_NOTE}".replace(" Dotted", "\nDotted"))
+    ax.set_ylabel(f"AUROC (mean ± SD, {len(d['runs'])} seeds)")
+    ax.legend(handles=[Line2D([], [], **SEED_HANDLE), Line2D([], [], **CHANCE_HANDLE)],
+              labels=["seed", CHANCE_LABEL], loc="upper right")
     return fig
 
 
@@ -315,17 +318,15 @@ def plot_rq2(d: dict):
         ax.axvline(0.5, color="#bbbbbb", linewidth=0.8, zorder=0, gid="divider")
         for gx, text, ha in ((0.45, "general", "right"), (0.55, "clinical", "left")):
             ax.text(gx, 1.04, text, ha=ha, va="top", fontsize=7, color="#777777", gid="group_label")
-        ax.set_xticks(x, [f"{DISPLAY[s]}\nn={d['n'][s]}" for s in SOURCES])
+        ax.set_xticks(x, _source_ticks(d))
         ax.set_ylim(0, 1.05)
         ax.set_ylabel(name)
         ax.yaxis.set_tick_params(labelleft=True)
         ax.set_title(f"{name} (mean ± SD across seeds)")
     handles, labels = axes[1].get_legend_handles_labels()
-    handles.append(Line2D([], [], linestyle="none", marker="o", markersize=3, color="black"))
-    labels.append("seed")
+    handles += [Line2D([], [], **SEED_HANDLE), Line2D([], [], **CHANCE_HANDLE)]
+    labels += ["seed", CHANCE_LABEL]
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), bbox_to_anchor=(0.5, 1.0))
-    _footnote(fig, -0.07, f"Clinical sources: clean test; RAGTruth: test. {BAR_NOTE}\n"
-              "Dashed line: prevalence (PR-AUC of a random scorer).")
     return fig
 
 
@@ -381,7 +382,6 @@ def plot_frontier(d: dict):
     fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, -0.04),
                handletextpad=0.4, columnspacing=1.0)
 
-    _footnote(fig, -0.14, "G, C and G+C share G's T4 latency (same architecture); offset horizontally for visibility.")
     return fig
 
 

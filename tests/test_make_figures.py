@@ -175,12 +175,6 @@ def _by_gid(ax, gid):
     return [a for a in ax.get_children() if a.get_gid() == gid]
 
 
-def _fig_text(fig, gid):
-    texts = [t for t in fig.texts if t.get_gid() == gid]
-    assert len(texts) == 1, gid
-    return texts[0].get_text()
-
-
 def _seed_dots(ax):
     """{bar centre x (rounded): sorted y of the seed dots drawn on that bar}."""
     out = {}
@@ -237,15 +231,15 @@ def test_rq1_bars_equal_json(tmp_path):
     assert err == pytest.approx([statistics.stdev(v) for v in vals])
     assert [t.get_text().split("\n")[0] for t in ax.get_xticklabels()] == ["RAGTruth", "PubMedQA", "CovidQA",
                                                                            "MedHallu"]
-    assert ax.get_ylabel() == "AUROC"
+    assert ax.get_ylabel() == f"AUROC (mean ± SD, {len(G_RUNS)} seeds)"
     assert ax.get_title() == ""
     chance, = _by_gid(ax, "chance")
     assert set(chance.get_ydata()) == {0.5}
     dots = _seed_dots(ax)
     for x, v in zip(_bar_centres(ax, "G"), vals):
         assert dots[x] == pytest.approx(sorted(v))
-    note = _fig_text(fig, "footnote")
-    assert "AUROC 0.5" in note and "seed" in note
+    assert not fig.texts  # no footnote: the legend explains the marks
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ["seed", "chance (AUROC 0.5)"]
 
 
 def test_rq1_missing_source_for_a_seed_raises(tmp_path):
@@ -272,8 +266,12 @@ def test_rq2_both_panels_equal_json(tmp_path):
             dots = _seed_dots(ax)
             for x, v in zip(_bar_centres(ax, exp), vals):
                 assert dots[x] == pytest.approx(sorted(v)), exp
-    note = _fig_text(fig, "footnote")
-    assert "AUROC 0.5" in note and "seed" in note
+        ticks = [t.get_text().split("\n") for t in ax.get_xticklabels()]
+        assert [tk[0] for tk in ticks] == ["RAGTruth", "PubMedQA", "CovidQA", "MedHallu"]
+        assert [tk[1] for tk in ticks] == ["test", "clean test", "clean test", "clean test"]
+    assert not fig.texts  # no footnote
+    leg, = fig.legends
+    assert "chance (AUROC 0.5)" in [t.get_text() for t in leg.get_texts()]
 
 
 def test_rq2_divider_between_general_and_clinical(tmp_path):
@@ -388,11 +386,10 @@ def test_frontier_shared_legend(tmp_path):
     assert not any("$" in t for t in texts)
 
 
-def test_frontier_footnote(tmp_path):
+def test_frontier_has_no_footnote(tmp_path):
     paths = build_tree(str(tmp_path))
     fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
-    assert _fig_text(fig, "footnote") == ("G, C and G+C share G's T4 latency (same architecture); "
-                                          "offset horizontally for visibility.")
+    assert not fig.texts  # the dissertation caption explains the horizontal offset
 
 
 def test_frontier_interval_half_widths_in_manifest(tmp_path):
