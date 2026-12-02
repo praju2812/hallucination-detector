@@ -480,3 +480,284 @@ class TestLatencyOutput:
         assert out["summary"]["pooled"]["n"] == 4
         assert set(out["summary"]) == {"pooled", "per_source", "per_task", "p95_method"}
         assert out["n_cold"] == 0
+
+
+# ---- C and G+C on the judge rows; judge in the paired bootstrap (secondary) ---------------------------------
+
+import numpy as np  # noqa: E402
+
+from scripts.report_paired_bootstrap import METRICS as BOOT_METRICS  # noqa: E402
+from scripts.report_paired_bootstrap import PRIMARY  # noqa: E402
+
+SEEDS = (42, 43, 44)
+BOOT_SOURCES = ("ragtruth", "ragbench_pubmedqa", "ragbench_covidqa", "medhallu")
+
+
+def toy_subset():
+    """10 rows per source (RAGTruth split 5 QA / 5 Summary), labels alternate, groups of 2 rows."""
+    rows = []
+    for s in BOOT_SOURCES:
+        for i in range(10):
+            task = ("qa" if i < 5 else "summary") if s == "ragtruth" else "qa"
+            rows.append({"row_key": f"{s}-{i}#0", "source": s, "task": task, "group_id": f"{s}-g{i // 2}",
+                         "label": i % 2})
+    return rows
+
+
+def toy_preds(subset, seed, offset=0.0):
+    rng = np.random.default_rng(seed)
+    return [{**{k: r[k] for k in ("row_key", "source", "task", "group_id", "label")},
+             "prob": float(np.clip(0.3 * r["label"] + rng.uniform(0, 0.7) + offset, 0, 1))} for r in subset]
+
+
+def toy_judge(subset):
+    out = []
+    for i, r in enumerate(subset):
+        conf = (80, 90, 95, 100)[i % 4]
+        verdict = "hallucinated" if (r["label"] == 1) != (i % 7 == 0) else "faithful"
+        score = conf / 100 if verdict == "hallucinated" else 1 - conf / 100
+        out.append({**{k: r[k] for k in ("row_key", "source", "task", "group_id", "label")},
+                    "status": "ok", "verdict": verdict, "confidence": conf, "score": score})
+    return out
+
+
+def toy_trained(subset):
+    """{"g" | "c" | "gc": {run: {"seed", "threshold", "preds"}}}: three seeds each, different scores."""
+    out = {}
+    for k, (key, thr) in enumerate((("g", 0.2), ("c", 0.1), ("gc", 0.15))):
+        out[key] = {f"run_seed{s}_{key}": {"seed": s, "threshold": thr, "preds": toy_preds(subset, s + 10 * k, 0.01 * k)}
+                    for s in SEEDS}
+    return out
+
+
+class TestSupervisedByKey:
+    """C and G+C: clinical rows come from test_full by row key (clean rows only), RAGTruth from the test split."""
+
+    def setup_method(self):
+        self.full = toy_clinical()
+        self.full_keys = assign_row_keys(self.full)
+        self.clean = [r for i, r in enumerate(self.full) if i % 3 != 0]       # drop some rows, as overlap removal does
+        self.general = toy_general()
+        self.gen_keys = assign_row_keys(self.general)
+        self.preds = ([{"split": "test_full", "idx": i, "source": r["source"], "group_id": r["group_id"],
+                        "label": r["label"], "prob": 0.01 * i, "row_key": k}
+                       for i, (r, k) in enumerate(zip(self.full, self.full_keys))]
+                      + [{"split": "test", "idx": i, "source": r["source"], "group_id": r["group_id"],
+                          "label": r["label"], "prob": 0.5 + 0.01 * i, "row_key": k}
+                         for i, (r, k) in enumerate(zip(self.general, self.gen_keys))]
+                      + [{"split": "val", "idx": 0, "source": "ragtruth", "group_id": "v", "label": 0, "prob": 0.9,
+                          "row_key": "val#0"}])
+
+    def test_clean_clinical_plus_ragtruth_test(self):
+        out = rj.supervised_by_key(self.preds, self.clean)
+        want = set(assign_row_keys(self.clean)) | set(self.gen_keys)
+        assert set(out) == want
+        assert "val#0" not in out
+
+    def test_clinical_probs_come_from_test_full(self):
+        out = rj.supervised_by_key(self.preds, self.clean)
+        k = self.full_keys[1]
+        assert out[k]["prob"] == pytest.approx(0.01)
+
+    def test_rows_removed_from_clean_are_absent(self):
+        out = rj.supervised_by_key(self.preds, self.clean)
+        assert self.full_keys[0] not in out
+
+    def test_coverage_assertion_names_the_run(self):
+        out = rj.supervised_by_key(self.preds, self.clean)
+        subset = [{"row_key": self.full_keys[0], "label": self.full[0]["label"], "group_id": self.full[0]["group_id"]}]
+        with pytest.raises(ValueError, match="C run_seed42"):
+            rj.restrict_to_subset(subset, out, "C run_seed42")
+
+
+class TestCompareMethodsWithCAndGC:
+    def setup_method(self):
+        self.subset = toy_subset()
+        self.trained = toy_trained(self.subset)
+        self.nli = toy_preds(self.subset, 99)
+        self.out = rj.compare_methods(self.subset, toy_judge(self.subset), self.nli, 0.3, self.trained)
+
+    def test_blocks_for_every_trained_experiment(self):
+        for b in self.out.values():
+            for key in ("g", "c", "gc"):
+                assert set(b[key]["per_seed"]) == set(self.trained[key])
+                assert b[key]["spread"]["roc_auc"]["mean"] is not None
+
+    def test_f1_uses_each_runs_own_threshold(self):
+        for key, thr in (("g", 0.2), ("c", 0.1), ("gc", 0.15)):
+            for s in self.out["ragtruth"][key]["per_seed"].values():
+                assert s["threshold"] == thr
+
+    def test_c_values_match_subset_metrics(self):
+        from src.rq1 import subset_metrics
+        run = "run_seed43_c"
+        rows = [p for p in self.trained["c"][run]["preds"] if p["source"] == "ragbench_pubmedqa"]
+        want = subset_metrics(rows, 0.1, 0.1)
+        got = self.out["ragbench_pubmedqa"]["c"]["per_seed"][run]
+        assert got["roc_auc"] == pytest.approx(want["roc_auc"])
+        assert got["f1"] == pytest.approx(want["at_ragtruth_thr"]["f1"])
+
+    def test_nli_and_judge_blocks_unchanged(self):
+        b = self.out["medhallu"]
+        assert b["nli"]["threshold"] == 0.3
+        assert "n_distinct_scores" in b["judge"]
+
+    def test_ragtruth_tasks_are_strata(self):
+        assert self.out["ragtruth_qa"]["n"] == 5 and self.out["ragtruth_summary"]["n"] == 5
+
+
+class TestJudgeAsPreds:
+    def test_score_becomes_prob(self):
+        j = toy_judge(toy_subset())
+        out = rj.judge_as_preds(j)
+        assert [p["prob"] for p in out] == [r["score"] for r in j]
+        assert [p["row_key"] for p in out] == [r["row_key"] for r in j]
+
+    def test_parse_error_refused(self):
+        j = toy_judge(toy_subset())
+        j[3] = {**j[3], "status": "parse_error", "verdict": None, "score": None}
+        with pytest.raises(ValueError, match="parse"):
+            rj.judge_as_preds(j)
+
+
+def _cell(p, lo, hi):
+    return {"point": p, "lo": lo, "hi": hi}
+
+
+class StubBoot:
+    """Records each call; returns real points (so the point check can pass) with fixed intervals."""
+
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, labels, groups, probs_ref, probs_other, metric_fns, n_boot, seed, alpha):
+        self.calls.append({"n_ref": len(probs_ref), "n_other": len(probs_other), "ref": [p.copy() for p in probs_ref],
+                           "other": [p.copy() for p in probs_other], "n_boot": n_boot, "seed": seed, "n": len(labels)})
+        out = {}
+        for m, fn in metric_fns.items():
+            r = float(np.mean([fn(labels, p) for p in probs_ref]))
+            o = float(np.mean([fn(labels, p) for p in probs_other]))
+            out[m] = {"ref": _cell(r, r - 0.1, r + 0.1), "other": _cell(o, o - 0.1, o + 0.1),
+                      "diff": _cell(o - r, o - r - 0.05, o - r + 0.05), "n_valid": n_boot}
+        return out
+
+
+class TestJudgeBootstrap:
+    def setup_method(self):
+        self.subset = toy_subset()
+        self.judge = toy_judge(self.subset)
+        self.trained = toy_trained(self.subset)
+        self.stub = StubBoot()
+        self.out = rj.judge_bootstrap(self.subset, self.judge, self.trained, self.stub, n_boot=7, boot_seed=3)
+
+    def test_comparisons_sources_and_count(self):
+        assert [c["name"] for c in rj.JUDGE_COMPARISONS] == ["Judge - G", "Judge - G+C"]
+        assert list(self.out["sources"]) == list(BOOT_SOURCES)
+        assert self.out["n_intervals"] == 16 == rj.N_JUDGE_INTERVALS
+        for src in self.out["sources"].values():
+            assert [c["name"] for c in src["comparisons"]] == ["Judge - G", "Judge - G+C"]
+
+    def test_calls_per_seed_then_seed_averaged(self):
+        # 4 sources x 2 comparisons x (3 per seed + 1 summary)
+        assert len(self.stub.calls) == 32
+        assert all(c["n_boot"] == 7 and c["seed"] == 3 for c in self.stub.calls)
+        first = self.stub.calls[:4]                    # ragtruth, Judge - G
+        assert [(c["n_ref"], c["n_other"]) for c in first] == [(1, 1)] * 3 + [(3, 1)]
+        assert all(c["n"] == 10 for c in self.stub.calls)
+
+    def test_ref_is_the_seed_and_other_is_the_judge(self):
+        c = self.stub.calls[4 + 1]                     # ragtruth, Judge - G+C, seed 43
+        want_ref = [p["prob"] for p in self.trained["gc"]["run_seed43_gc"]["preds"] if p["source"] == "ragtruth"]
+        want_judge = [r["score"] for r in self.judge if r["source"] == "ragtruth"]
+        assert c["ref"][0].tolist() == pytest.approx(want_ref)
+        assert c["other"][0].tolist() == pytest.approx(want_judge)
+
+    def test_every_cell_secondary(self):
+        for src in self.out["sources"].values():
+            for c in src["comparisons"]:
+                assert c["summary"]["primary"] == {m: False for m in BOOT_METRICS}
+                assert c["other"] == "Judge"
+
+    def test_primary_cells_untouched(self):
+        assert PRIMARY == {("G+C - G", "ragbench_pubmedqa", "roc_auc"), ("G+C - G", "ragtruth", "roc_auc"),
+                           ("NLI - G", "ragbench_pubmedqa", "roc_auc"), ("NLI - G", "ragtruth", "roc_auc")}
+        assert not any(name.startswith("Judge") for name, _, _ in PRIMARY)
+
+    def test_per_seed_summary(self):
+        c = self.out["sources"]["medhallu"]["comparisons"][0]
+        assert [x["seed"] for x in c["per_seed"]] == list(SEEDS)
+        assert c["summary"]["descriptive"]["roc_auc"]["n_seeds"] == 3
+
+    def test_source_info(self):
+        s = self.out["sources"]["ragbench_covidqa"]
+        assert (s["n"], s["n_pos"], s["n_groups"]) == (10, 5, 5)
+
+    def test_rows_differ_raises(self):
+        t = toy_trained(self.subset)
+        t["gc"]["run_seed44_gc"]["preds"] = t["gc"]["run_seed44_gc"]["preds"][:-1]
+        with pytest.raises(ValueError):
+            rj.judge_bootstrap(self.subset, self.judge, t, StubBoot(), n_boot=1, boot_seed=0)
+
+    def test_needs_seeds_42_43_44(self):
+        t = toy_trained(self.subset)
+        del t["g"]["run_seed44_g"]
+        with pytest.raises(ValueError, match="seed"):
+            rj.judge_bootstrap(self.subset, self.judge, t, StubBoot(), n_boot=1, boot_seed=0)
+
+
+class TestBootPointCheck:
+    def setup_method(self):
+        self.subset = toy_subset()
+        self.judge = toy_judge(self.subset)
+        self.trained = toy_trained(self.subset)
+        self.strata = rj.compare_methods(self.subset, self.judge, toy_preds(self.subset, 99), 0.3, self.trained)
+        self.boot = rj.judge_bootstrap(self.subset, self.judge, self.trained, StubBoot(), n_boot=1, boot_seed=0)
+
+    def test_points_match_the_table(self):
+        rj.check_boot_points(self.boot, self.strata)
+
+    def test_mismatch_raises(self):
+        self.strata["medhallu"]["judge"]["roc_auc"] += 0.01
+        with pytest.raises(ValueError, match="medhallu"):
+            rj.check_boot_points(self.boot, self.strata)
+
+
+class TestFormatWithCAndGC:
+    def setup_method(self):
+        subset = toy_subset()
+        judge, trained = toy_judge(subset), toy_trained(subset)
+        strata = rj.compare_methods(subset, judge, toy_preds(subset, 99), 0.3, trained)
+        self.m = {
+            "judge_header": {"model": "m", "digest": "d" * 64, "ollama_version": "0", "prompt_sha1": "p" * 40,
+                             "options": {"temperature": 0, "seed": 42, "num_ctx": 8192, "num_predict": 64}},
+            "n_rows": len(subset), "nli_model": "nli", "strata": strata,
+            "runs": {k: {r: {"seed": v["seed"], "threshold": v["threshold"]} for r, v in d.items()}
+                     for k, d in trained.items()},
+            "bootstrap": rj.judge_bootstrap(subset, judge, trained, StubBoot(), n_boot=2000, boot_seed=0),
+            "sanity": {"our_prompt": None, "paper_prompt": None, "paper_reference_f1": None,
+                       "paper_reference_source": None, "bootstrap": "x"},
+            "determinism": None,
+            "latency": {"summary": {"pooled": {"median_s": 1, "p95_s": 2, "throughput_rps": 1, "n": 1},
+                                    "per_source": {}, "per_task": {}},
+                        "cold_threshold_s": 1.0, "n_cold": 0, "median_prompt_tokens": 1, "median_output_tokens": 1},
+            "cost": None, "hardware": "hw", "git_sha": "abc", "git_dirty": False}
+        self.text = rj.format_report(self.m)
+
+    def test_c_and_gc_columns(self):
+        for metric in ("AUROC", "PR-AUC", "F1"):
+            assert f"{metric} C" in self.text and f"{metric} G+C" in self.text
+
+    def test_threshold_sources_stated(self):
+        assert rj.THRESHOLD_NOTE in self.text
+        for phrase in ("G and NLI: tuned on RAGTruth validation",
+                       "C and G+C: tuned on pooled PubMedQA + CovidQA clean validation",
+                       "judge: its verdict"):
+            assert phrase in rj.THRESHOLD_NOTE
+
+    def test_bootstrap_section_is_secondary(self):
+        assert "## Paired bootstrap: judge vs G and G+C (secondary)" in self.text
+        assert "16 intervals" in self.text
+        assert "no multiplicity correction" in self.text
+        assert "not among the pre-specified primary cells" in self.text
+        assert "B = 2000" in self.text and "RNG seed 0" in self.text
+        assert "**primary**" not in self.text
