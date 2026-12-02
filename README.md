@@ -191,7 +191,8 @@ This writes `data/clinical/` (train, val, clean test, full test, removed rows, b
 
 ### 2. Training (Kaggle, T4 GPU)
 
-Each run is a Kaggle notebook with a T4 GPU; notebook templates are in [notebooks/kaggle/](notebooks/kaggle).
+Each run is a Kaggle notebook with a T4 GPU; the notebooks used for the reported runs (outputs cleared) are in
+[notebooks/kaggle/](notebooks/kaggle).
 Outputs must go under `/kaggle/working/`. The cells, in order:
 
 ```
