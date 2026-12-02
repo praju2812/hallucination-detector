@@ -1,5 +1,5 @@
 {
-  "git_sha": "e0a458d",
+  "git_sha": "12e33a4",
   "git_dirty": false,
   "command": "python -m scripts.make_figures ",
   "sd": "sample SD (n - 1) across seeds, src.rq1.spread",
@@ -422,8 +422,8 @@
             "auroc": 0.621681041772366,
             "auroc_sd": 0.015508303700310476,
             "median_latency_s": 0.057260034999984555,
-            "x_offset_factor": 0.8695652173913044,
-            "plot_x": 0.04979133478259527,
+            "x_offset_factor": 0.8333333333333334,
+            "plot_x": 0.047716695833320465,
             "cost_per_1000": 0.010438674937749656,
             "label": "G (T4 GPU)"
           },
@@ -448,8 +448,8 @@
             "auroc": 0.7246744461356333,
             "auroc_sd": 0.021250513720748366,
             "median_latency_s": 0.057260034999984555,
-            "x_offset_factor": 1.15,
-            "plot_x": 0.06584904024998223,
+            "x_offset_factor": 1.2,
+            "plot_x": 0.06871204199998146,
             "cost_per_1000": 0.010438674937749656,
             "label": "G+C (T4 GPU)"
           },
@@ -526,8 +526,8 @@
             "auroc": 0.8201884920634921,
             "auroc_sd": 0.009824058690644047,
             "median_latency_s": 0.05141244200001438,
-            "x_offset_factor": 0.8695652173913044,
-            "plot_x": 0.04470647130436033,
+            "x_offset_factor": 0.8333333333333334,
+            "plot_x": 0.042843701666678655,
             "cost_per_1000": 0.009244649728332619,
             "label": "G (T4 GPU)"
           },
@@ -552,8 +552,8 @@
             "auroc": 0.8107638888888888,
             "auroc_sd": 0.02051647505717616,
             "median_latency_s": 0.05141244200001438,
-            "x_offset_factor": 1.15,
-            "plot_x": 0.05912430830001653,
+            "x_offset_factor": 1.2,
+            "plot_x": 0.06169493040001725,
             "cost_per_1000": 0.009244649728332619,
             "label": "G+C (T4 GPU)"
           },
