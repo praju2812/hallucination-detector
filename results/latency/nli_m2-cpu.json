@@ -1,0 +1,112 @@
+{
+  "method": "nli",
+  "model_id": "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli@b3546ea",
+  "threshold": 0.3,
+  "tag": "m2-cpu",
+  "hardware": {
+    "device": "cpu",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_model": "Apple M2",
+    "logical_cores": 8,
+    "physical_cores": 8,
+    "performance_cores": 4,
+    "efficiency_cores": 4,
+    "memory_gb": 16.0,
+    "torch_threads": 4,
+    "torch_version": "2.15.0",
+    "transformers_version": "5.22.2",
+    "python_version": "3.12.13",
+    "gpu": null,
+    "kaggle": false
+  },
+  "startup_s": 2.309,
+  "sample": {
+    "path": "results/latency/sample_seed42.jsonl",
+    "sha1": "001a0cf245be82a6d0290cbbc33933f8b1d74415",
+    "n_rows": 400,
+    "seed": 42,
+    "strata": {
+      "ragtruth/qa": 50,
+      "ragtruth/summary": 50,
+      "ragbench_pubmedqa/None": 100,
+      "ragbench_covidqa/None": 100,
+      "medhallu/None": 100
+    },
+    "general_test": "data/unified_v2/test.jsonl",
+    "general_sha1": "058075f8fb65d233a5c5883a7f72eb73eb7bd966",
+    "clinical_test": "data/clinical/test.jsonl",
+    "clinical_sha1": "c6778ff2aa704499d6e38f4c8060605621078689"
+  },
+  "warmup": 10,
+  "batch_size": 1,
+  "timing": "full call text in -> result out, device sync before stop; load and warm-up excluded",
+  "summary": {
+    "pooled": {
+      "n": 400,
+      "median_s": 1.3953625626163557,
+      "p95_s": 7.493958395882488,
+      "mean_s": 2.363406000009272,
+      "total_s": 945.3624000037089,
+      "throughput_rps": 0.42311816082216797
+    },
+    "per_source": {
+      "ragtruth": {
+        "n": 100,
+        "median_s": 2.2194083750946447,
+        "p95_s": 14.30567263503326,
+        "mean_s": 3.892812414567452,
+        "total_s": 389.2812414567452,
+        "throughput_rps": 0.2568836854963417
+      },
+      "ragbench_pubmedqa": {
+        "n": 100,
+        "median_s": 2.7693394164089113,
+        "p95_s": 7.991009033599401,
+        "mean_s": 3.3902796866907736,
+        "total_s": 339.0279686690774,
+        "throughput_rps": 0.294960915444735
+      },
+      "ragbench_covidqa": {
+        "n": 100,
+        "median_s": 1.3878010001499206,
+        "p95_s": 3.836691939481534,
+        "mean_s": 1.527641688764561,
+        "total_s": 152.7641688764561,
+        "throughput_rps": 0.6546037643216736
+      },
+      "medhallu": {
+        "n": 100,
+        "median_s": 0.5311932709300891,
+        "p95_s": 1.1592965690535488,
+        "mean_s": 0.6428902100143022,
+        "total_s": 64.28902100143023,
+        "throughput_rps": 1.5554755453155107
+      }
+    },
+    "per_task": {
+      "ragtruth_qa": {
+        "n": 50,
+        "median_s": 2.0952439374523237,
+        "p95_s": 5.386749653413425,
+        "mean_s": 2.226499706734903,
+        "total_s": 111.32498533674516,
+        "throughput_rps": 0.4491354734856313
+      },
+      "ragtruth_summary": {
+        "n": 50,
+        "median_s": 2.4158929170807824,
+        "p95_s": 16.783414307900237,
+        "mean_s": 5.559125122400001,
+        "total_s": 277.95625612000003,
+        "throughput_rps": 0.17988442029674578
+      }
+    },
+    "p95_method": "numpy.percentile(q=95), linear interpolation"
+  },
+  "cost": null,
+  "git_sha": "cac352b",
+  "git_dirty": false,
+  "created_utc": "2026-11-30T23:18:38+00:00",
+  "command": "python -m scripts.measure_latency --method nli --device cpu --tag m2-cpu"
+}

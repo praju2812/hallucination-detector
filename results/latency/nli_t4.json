@@ -1,0 +1,128 @@
+{
+  "method": "nli",
+  "model_id": "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli@b3546ea",
+  "threshold": 0.3,
+  "tag": "t4",
+  "hardware": {
+    "device": "cuda",
+    "platform": "Linux-6.18.55+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "logical_cores": 4,
+    "physical_cores": null,
+    "performance_cores": null,
+    "efficiency_cores": null,
+    "memory_gb": null,
+    "torch_threads": 2,
+    "torch_version": "2.11.0+cu130",
+    "transformers_version": "5.22.2",
+    "python_version": "3.13.16",
+    "gpu": "Tesla T4",
+    "kaggle": true
+  },
+  "startup_s": 15.565,
+  "sample": {
+    "path": "/tmp/hallucination-detector/results/latency/sample_seed42.jsonl",
+    "sha1": "001a0cf245be82a6d0290cbbc33933f8b1d74415",
+    "n_rows": 400,
+    "seed": 42,
+    "strata": {
+      "ragtruth/qa": 50,
+      "ragtruth/summary": 50,
+      "ragbench_pubmedqa/None": 100,
+      "ragbench_covidqa/None": 100,
+      "medhallu/None": 100
+    },
+    "general_test": "data/unified_v2/test.jsonl",
+    "general_sha1": "058075f8fb65d233a5c5883a7f72eb73eb7bd966",
+    "clinical_test": "data/clinical/test.jsonl",
+    "clinical_sha1": "c6778ff2aa704499d6e38f4c8060605621078689"
+  },
+  "warmup": 10,
+  "batch_size": 1,
+  "timing": "full call text in -> result out, device sync before stop; load and warm-up excluded",
+  "summary": {
+    "pooled": {
+      "n": 400,
+      "median_s": 0.37986574199996426,
+      "p95_s": 2.1112055527499973,
+      "mean_s": 0.6524203523424974,
+      "total_s": 260.96814093699896,
+      "throughput_rps": 1.532754146018786
+    },
+    "per_source": {
+      "ragtruth": {
+        "n": 100,
+        "median_s": 0.5977254159999745,
+        "p95_s": 4.103086619849932,
+        "mean_s": 1.0671565188999914,
+        "total_s": 106.71565188999915,
+        "throughput_rps": 0.937069663436798
+      },
+      "ragbench_pubmedqa": {
+        "n": 100,
+        "median_s": 0.8069343370000297,
+        "p95_s": 2.1183297425999963,
+        "mean_s": 0.9407329901600019,
+        "total_s": 94.07329901600019,
+        "throughput_rps": 1.0630008838426277
+      },
+      "ragbench_covidqa": {
+        "n": 100,
+        "median_s": 0.3699927984999931,
+        "p95_s": 0.9669775668000682,
+        "mean_s": 0.41402001000999916,
+        "total_s": 41.40200100099992,
+        "throughput_rps": 2.4153421956002767
+      },
+      "medhallu": {
+        "n": 100,
+        "median_s": 0.15473416149995955,
+        "p95_s": 0.3565581563499279,
+        "mean_s": 0.18777189029999705,
+        "total_s": 18.777189029999704,
+        "throughput_rps": 5.325610763157002
+      }
+    },
+    "per_task": {
+      "ragtruth_qa": {
+        "n": 50,
+        "median_s": 0.5087574954999923,
+        "p95_s": 1.3905113940999962,
+        "mean_s": 0.5781401538399962,
+        "total_s": 28.90700769199981,
+        "throughput_rps": 1.7296843911602031
+      },
+      "ragtruth_summary": {
+        "n": 50,
+        "median_s": 0.7059359314999938,
+        "p95_s": 4.71055189145,
+        "mean_s": 1.5561728839599869,
+        "total_s": 77.80864419799934,
+        "throughput_rps": 0.6426021236504932
+      }
+    },
+    "p95_method": "numpy.percentile(q=95), linear interpolation"
+  },
+  "cost": {
+    "price_per_hour": 0.615,
+    "price_source": "AWS EC2 On-Demand, g4dn.xlarge (1x NVIDIA T4, 4 vCPU, 16 GiB), Linux, Europe (London), aws.amazon.com/ec2/pricing/on-demand, accessed 30 Nov 2026",
+    "qps_batch1": 1.532754146018786,
+    "cost_per_1000": 0.11145514352517664,
+    "per_source_cost_per_1000": {
+      "ragtruth": 0.18230590531208188,
+      "ragbench_pubmedqa": 0.16070855248566698,
+      "ragbench_covidqa": 0.0707284183767082,
+      "medhallu": 0.032077697926249496
+    },
+    "monthly_price": 448.95,
+    "monthly_price_basis": "hourly * 730",
+    "target_qps": null,
+    "monthly_cost": null,
+    "formula": "price_per_hour / (qps * 3600) * 1000; monthly = monthly_price * target_qps / qps (AE-1 \u00a73.6, Luna)"
+  },
+  "git_sha": "61ecd6e",
+  "git_dirty": false,
+  "created_utc": "2026-11-30T21:41:31+00:00",
+  "command": "python3 -m scripts.measure_latency --method nli --device cuda --tag t4 --out /kaggle/working/results/latency --sample /tmp/hallucination-detector/results/latency/sample_seed42.jsonl --price-per-hour 0.615 --price-source AWS EC2 On-Demand, g4dn.xlarge (1x NVIDIA T4, 4 vCPU, 16 GiB), Linux, Europe (London), aws.amazon.com/ec2/pricing/on-demand, accessed 30 Nov 2026"
+}
