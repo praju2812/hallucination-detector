@@ -23,6 +23,7 @@ Training run folders (`config_snapshot.json`, `metrics.json`, `predictions.jsonl
 | File or folder | Contents | Produced by |
 |---|---|---|
 | `analysis_2026-11-11.md`, `analysis_2026-11-11/` | Frozen, from before the encoder change. Input lengths (general and clinical), test-side overlap, Summary length cue, question cue. Later runs never write here. | `scripts/analysis/a_lengths.py`, `a_lengths_clinical.py`, `b_test_overlap.py`, `c_summary_length_cue.py`, `d_question_cue.py` |
+| `analysis_2026-12-02/input_lengths.jsonl.gz`, `input_lengths.md` | Untruncated encoded input length of every row (general train / val / test; clinical train / val / clean test / test_full), one line per row; the .md gives n, mean + 2 SD, p95 and % over 1,024 tokens per split and source, with provenance. | `scripts/analysis/input_lengths.py` |
 | `analysis_2026-11-21_G-fit-first/` | Current. A3 and C4 (the parts that depend on G's predictions) re-run on the fit_first G, with printed output; its README lists the parts that are unchanged. | `scripts/analysis/a_lengths.py`, `scripts/analysis/c_summary_length_cue.py` |
 
 ## 3. G training
@@ -81,6 +82,11 @@ Training run folders (`config_snapshot.json`, `metrics.json`, `predictions.jsonl
 | `figures/rq1_transfer_auroc.{pdf,png}` | RQ1: G's AUROC on RAGTruth test and the three clean clinical test sources, mean +/- SD across seeds. | `scripts/make_figures.py` |
 | `figures/rq2_adaptation.{pdf,png}` | RQ2: G, C, G+C per source (clean clinical test, RAGTruth test); AUROC panel and PR-AUC panel with prevalence marked. | `scripts/make_figures.py` |
 | `figures/rq3_frontier.{pdf,png}` | RQ3: AUROC on the judge rows against per-source median latency (log x), clean PubMedQA and RAGTruth; G and NLI on T4 and M2 CPU, C and G+C at G's T4 latency, judge on M2 GPU; cost per 1,000 where priced. | `scripts/make_figures.py` |
+| `figures/rq2_pointrange.{pdf,png}` | RQ2 as point ranges: per source and model the mean, +/- SD and each seed; AUROC (from 0.4, chance line) above PR-AUC (prevalence marked). | `scripts/make_figures.py` |
+| `figures/paired_forest.{pdf,png}` | Paired-bootstrap AUROC differences with 95% CIs: the four primary cells (`paired_bootstrap.json`), then Judge - G+C per source on the 405 judge rows (`judge/qwen2.5-14b/metrics.json`). | `scripts/make_figures.py` |
+| `figures/input_lengths.{pdf,png}` | Encoded input length of general and clinical train rows, with the 1,024 window, mean + 2 SD and p95 (`analysis_2026-12-02/input_lengths.jsonl.gz`). | `scripts/make_figures.py` |
+| `figures/g_score_distributions.{pdf,png}` | G seed 43's predicted probabilities by label on RAGTruth test and each clean clinical test, with its RAGTruth-validation and clinical-validation thresholds (`rq1/<run>/metrics.json`). | `scripts/make_figures.py` |
+| `figures/latency_box.{pdf,png}` | Per-request latency per method and hardware (`latency/*_requests.jsonl`, judge timings on the latency-sample rows); medians equal the latency JSON medians. | `scripts/make_figures.py` |
 | `figures/manifest.json` | Input files with sha1, git SHA and dirty flag at generation, every plotted value. | `scripts/make_figures.py` |
 
 PNGs are 300 dpi. Every value is read from the files above; `tests/test_make_figures.py` checks that the drawn values equal them.

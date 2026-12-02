@@ -15,6 +15,15 @@ so the figures agree with results/rq2.md and results/judge.md.
                          latency. The manifest records the half-width of the judge's paired interval against G+C
                          (judge metrics bootstrap) for the caption.
     rq1 and rq2 bars also show each seed as a dot.
+    rq2_pointrange       The RQ2 data as point ranges: mean, +/- SD and each seed; AUROC (from 0.4) above PR-AUC.
+    paired_forest        Seed-averaged paired-bootstrap AUROC differences with 95% CIs: the primary cells
+                         (results/paired_bootstrap.json), then Judge - G+C per source on the 405 judge rows.
+    input_lengths        Untruncated encoded input length of general and clinical train rows
+                         (results/analysis_2026-12-02/input_lengths.jsonl.gz), with the 1,024 window, mean + 2 SD, p95.
+    g_score_distributions  G seed 43's probabilities on RAGTruth test and each clean clinical test, by label, with its
+                         RAGTruth-validation and clinical-validation thresholds (results/rq1/<run>/metrics.json).
+    latency_box          Per-request latency per method and hardware (results/latency/*_requests.jsonl, judge
+                         client_seconds on the latency-sample rows); box medians equal the latency JSON medians.
 
 Output (--out, default results/figures): <name>.pdf and <name>.png (300 dpi) per figure, and manifest.json
 (input files with sha1, git state read once at start, every plotted value).
@@ -35,6 +44,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
@@ -385,6 +395,278 @@ def plot_frontier(d: dict):
     return fig
 
 
+# ---- second set: point ranges, forest, input lengths, G score distributions, latency boxes ---------------------
+
+POINTRANGE_AUROC_FLOOR = 0.4
+FOREST_SOURCES = ["ragtruth", "ragbench_pubmedqa", "ragbench_covidqa", "medhallu"]
+FOREST_COLOURS = {"G+C": COLOURS["G+C"], "NLI": COLOURS["NLI"], "Judge": COLOURS["Judge"], "C": COLOURS["C"]}
+LENGTH_BIN = 32           # tokens per histogram bin
+LENGTH_WINDOW = 1024      # the model's input window (configs/base.yaml max_length)
+SCORE_BINS = [round(0.05 * i, 2) for i in range(21)]  # width 0.05 = the threshold grid step (src.metrics.best_threshold)
+G_SCORE_RUN = "run_seed43_20261121_000845"
+LABEL_COLOURS = {"faithful": "#56B4E9", "hallucinated": "#D55E00"}
+BOX_ITEMS = [("G", "g_t4"), ("NLI", "nli_t4"), ("G", "g_m2-cpu"), ("NLI", "nli_m2-cpu"), ("Judge", "judge_m2-metal")]
+LATENCY_SAMPLE = "sample_seed42.jsonl"
+
+
+def _test_name(src: str) -> str:
+    return "test" if src == "ragtruth" else "clean test"
+
+
+def _read_jsonl(path: str) -> list[dict]:
+    from utils.io import read_jsonl
+    return read_jsonl(path)
+
+
+@matplotlib.rc_context(STYLE)
+def plot_rq2_pointrange(d: dict):
+    """G, C, G+C per source: mean (marker), +/- SD (line) and each seed (dot); AUROC on top, PR-AUC below."""
+    for e in EXPERIMENTS:
+        for s in SOURCES:
+            sp = spread(d["roc_auc"][e][s])
+            low = min(d["roc_auc"][e][s] + [sp["mean"] - (sp["std"] or 0)])
+            if low < POINTRANGE_AUROC_FLOOR:
+                raise ValueError(f"{e} {s}: AUROC {low:.3f} below the axis floor {POINTRANGE_AUROC_FLOOR}")
+    fig, (ax_auc, ax_pr) = plt.subplots(2, 1, figsize=(7.0, 4.8), sharex=True)
+    width = 0.22
+    x = list(range(len(SOURCES)))
+    for ax, metric in ((ax_auc, "roc_auc"), (ax_pr, "pr_auc")):
+        for i, exp in enumerate(EXPERIMENTS):
+            xs = [xi + (i - 1) * width for xi in x]
+            means, sds = _bar_stats(d[metric][exp])
+            ax.errorbar(xs, means, yerr=sds, fmt="o", color=COLOURS[exp], markersize=6, elinewidth=1.6, capsize=0,
+                        label=exp, zorder=3)
+            _seed_dots(ax, xs, d[metric][exp])
+        ax.axvline(0.5, color="#bbbbbb", linewidth=0.8, zorder=0, gid="divider")
+        for gx, text, ha in ((0.45, "general", "right"), (0.55, "clinical", "left")):
+            ax.text(gx, 0.97, text, ha=ha, va="top", fontsize=7, color="#777777", gid="group_label",
+                    transform=ax.get_xaxis_transform())
+        ax.grid(True, axis="y")
+    _chance(ax_auc)
+    ys = [d["prevalence"][s] for s in SOURCES]
+    ax_pr.hlines(ys, [xi - 1.6 * width for xi in x], [xi + 1.6 * width for xi in x], colors="black",
+                 linestyles="--", linewidth=1.0, zorder=2, gid="prevalence", label="prevalence")
+    ax_auc.set_ylim(POINTRANGE_AUROC_FLOOR, 1.02)
+    ax_pr.set_ylim(0, 1.05)
+    ax_auc.set_ylabel("AUROC (mean ± SD)")
+    ax_pr.set_ylabel("PR-AUC (mean ± SD)")
+    ax_pr.set_xticks(x, _source_ticks(d))
+    handles, labels = ax_auc.get_legend_handles_labels()
+    handles += [Line2D([], [], **SEED_HANDLE), Line2D([], [], **CHANCE_HANDLE),
+                Line2D([], [], color="black", linestyle="--", linewidth=1.0)]
+    labels += ["seed", CHANCE_LABEL, "prevalence"]
+    fig.subplots_adjust(top=0.9, hspace=0.12)
+    fig.legend(handles, labels, loc="lower center", ncol=len(labels), bbox_to_anchor=(0.5, 0.9))
+    return fig
+
+
+def load_forest(paired_json: str, judge_metrics: str) -> dict:
+    """Rows of the forest plot: the pre-specified primary cells of the paired bootstrap, then Judge - G+C per source
+    on the 405 judge rows. Each row: block, comparison, source, point / lo / hi of the seed-averaged AUROC
+    difference (other minus reference), n."""
+    pb, jm = _load(paired_json), _load(judge_metrics)
+    rows = []
+    for comp, src, metric in _get(pb, ["primary"], paired_json):
+        if metric != "roc_auc":
+            raise ValueError(f"{paired_json}: primary cell {comp} {src} is {metric}, the forest plot shows AUROC")
+        cells = [c for c in _get(pb, ["sources", src, "comparisons"], paired_json) if c.get("name") == comp]
+        if len(cells) != 1:
+            raise ValueError(f"{paired_json}: expected one {comp!r} comparison for {src}")
+        diff = _get(cells[0], ["summary", "seed_averaged", "roc_auc", "diff"], f"{paired_json} {src} {comp}")
+        rows.append({"block": "primary", "comparison": comp, "source": src, "point": diff["point"],
+                     "lo": diff["lo"], "hi": diff["hi"], "n": _get(pb, ["sources", src, "n"], paired_json)})
+    for src in FOREST_SOURCES:
+        cells = [c for c in _get(jm, ["bootstrap", "sources", src, "comparisons"], judge_metrics)
+                 if c.get("name") == JUDGE_CI_COMPARISON]
+        if len(cells) != 1:
+            raise ValueError(f"{judge_metrics}: expected one {JUDGE_CI_COMPARISON!r} comparison for {src}")
+        diff = _get(cells[0], ["summary", "seed_averaged", "roc_auc", "diff"], f"{judge_metrics} {src}")
+        rows.append({"block": "secondary (405 rows)", "comparison": JUDGE_CI_COMPARISON, "source": src,
+                     "point": diff["point"], "lo": diff["lo"], "hi": diff["hi"],
+                     "n": _get(jm, ["bootstrap", "sources", src, "n"], judge_metrics)})
+    return {"rows": rows, "inputs": [paired_json, judge_metrics]}
+
+
+@matplotlib.rc_context(STYLE)
+def plot_forest(d: dict):
+    rows = d["rows"]
+    blocks = list(dict.fromkeys(r["block"] for r in rows))
+    ys, y, block_top = [], 0.0, {}
+    for b in blocks:                      # top to bottom: each block, then a gap of one row for the next label
+        y -= 1.0
+        block_top[b] = y + 0.55
+        for r in rows:
+            if r["block"] == b:
+                ys.append(y)
+                y -= 1.0
+    fig, ax = plt.subplots(figsize=(6.0, 0.32 * (len(rows) + 2 * len(blocks)) + 0.9))
+    for r, yy in zip(rows, ys):
+        other = r["comparison"].split(" - ")[0]
+        ax.errorbar([r["point"]], [yy], xerr=[[r["point"] - r["lo"]], [r["hi"] - r["point"]]], fmt="o",
+                    color=FOREST_COLOURS.get(other, "black"), markersize=5, elinewidth=1.4, capsize=3,
+                    label=r["block"], zorder=3)
+    ax.axvline(0, color="#555555", linewidth=0.8, linestyle="-", zorder=1, gid="zero")
+    ax.set_yticks(ys, [f"{r['comparison']} · {DISPLAY[r['source']]} ({_test_name(r['source'])}, n={r['n']})"
+                       for r in rows])
+    for b in blocks:
+        ax.text(0.0, block_top[b], b, transform=ax.get_yaxis_transform(), ha="right", va="bottom",
+                fontsize=8, fontweight="bold", gid="block_label")
+    ax.set_ylim(min(ys) - 0.7, max(block_top.values()) + 0.6)
+    ax.grid(True, axis="x")
+    ax.grid(False, axis="y")
+    ax.set_xlabel("AUROC difference (other minus reference), point and 95% paired cluster-bootstrap CI")
+    return fig
+
+
+def load_lengths(path: str) -> dict:
+    """Train-split encoded lengths per dataset from the per-row file, with n, mean + 2 SD (sample SD), p95 and the
+    % of rows over the window (the definitions of scripts/analysis/input_lengths.py)."""
+    recs = _read_jsonl(path)
+    out = {"inputs": [path], "datasets": {}}
+    for ds in ("general", "clinical"):
+        L = np.array([r["total"] for r in recs if r["dataset"] == ds and r["split"] == "train"], dtype=float)
+        if len(L) < 2:
+            raise ValueError(f"{path}: fewer than 2 {ds} train rows")
+        out["datasets"][ds] = {"totals": L, "n": int(len(L)), "mean_2sd": float(L.mean() + 2 * L.std(ddof=1)),
+                               "p95": float(np.percentile(L, 95)),
+                               "pct_over_window": float((L > LENGTH_WINDOW).mean() * 100)}
+    return out
+
+
+LENGTH_TITLES = {"general": "General train (RAGTruth + HaluEval)", "clinical": "Clinical train (PubMedQA, CovidQA, MedHallu)"}
+
+
+
+@matplotlib.rc_context(STYLE)
+def plot_input_lengths(d: dict):
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 3.1), sharey=True)
+    top = max(v["totals"].max() for v in d["datasets"].values())
+    edges = np.arange(0, (int(top) // LENGTH_BIN + 2) * LENGTH_BIN, LENGTH_BIN)
+    for ax, (ds, colour) in zip(axes, (("general", COLOURS["G"]), ("clinical", COLOURS["C"]))):
+        v = d["datasets"][ds]
+        counts = np.histogram(v["totals"], bins=edges)[0]
+        ax.stairs(counts, edges, color=colour, linewidth=1.0, gid="hist")
+        ax.axvline(LENGTH_WINDOW, color="black", linewidth=1.0, gid="window", label=f"{LENGTH_WINDOW:,}-token window")
+        ax.axvline(v["mean_2sd"], color="#555555", linestyle="--", linewidth=1.0, gid="mean2sd",
+                   label=f"mean + 2 SD = {v['mean_2sd']:,.0f}")
+        ax.axvline(v["p95"], color="#555555", linestyle=":", linewidth=1.2, gid="p95", label=f"p95 = {v['p95']:,.0f}")
+        ax.set_yscale("log")
+        ax.set_ylim(bottom=0.8)
+        ax.set_title(f"{LENGTH_TITLES[ds]}\nn={v['n']:,}; {v['pct_over_window']:.1f}% over {LENGTH_WINDOW:,} tokens")
+        ax.set_xlabel("encoded input length (tokens, untruncated)")
+        ax.legend(loc="upper right")
+        ax.yaxis.set_tick_params(labelleft=True)
+    axes[0].set_ylabel(f"rows per {LENGTH_BIN}-token bin (log scale)")
+    return fig
+
+
+def load_g_scores(runs_root: str, rq1_root: str, g_run: str, clean_test: str) -> dict:
+    """One G run's predicted probabilities and labels on RAGTruth test (runs/<run>/predictions.jsonl) and on each
+    clean clinical test source (results/rq1/<run>/predictions.jsonl test_full, clean rows by row key), with the
+    run's RAGTruth-validation and clinical-validation thresholds (results/rq1/<run>/metrics.json)."""
+    from src.rq1 import derive_clean_predictions
+    rt_path = os.path.join(runs_root, g_run, "predictions.jsonl")
+    full_path = os.path.join(rq1_root, g_run, "predictions.jsonl")
+    met_path = os.path.join(rq1_root, g_run, "metrics.json")
+    snap_path = os.path.join(runs_root, g_run, "config_snapshot.json")
+    thr = _get(_load(met_path), ["thresholds"], met_path)
+    by_src = {"ragtruth": [p for p in _read_jsonl(rt_path) if p["split"] == "test" and p["source"] == "ragtruth"]}
+    full = [p for p in _read_jsonl(full_path) if p["split"] == "test_full"]
+    clean = derive_clean_predictions(full, _read_jsonl(clean_test))
+    by_src.update({s: [p for p in clean if p["source"] == s] for s in CLINICAL})
+    panels = {}
+    for s, preds in by_src.items():
+        labels = [int(p["label"]) for p in preds]
+        if set(labels) != {0, 1}:
+            raise ValueError(f"{g_run} {s}: both labels are needed for the score histograms")
+        panels[s] = {"probs": [float(p["prob"]) for p in preds], "labels": labels}
+        if s != "ragtruth":
+            c = _get(thr, ["clinical_val", s], met_path)
+            panels[s].update(thr_clinical_val=c["threshold"], tuned_on=c.get("tuned_on", [s]))
+    return {"run": g_run, "seed": _load(snap_path).get("seed"), "thr_ragtruth_val": _get(thr, ["ragtruth_val"], met_path),
+            "panels": panels, "inputs": [rt_path, full_path, met_path, snap_path, clean_test]}
+
+
+@matplotlib.rc_context(STYLE)
+def plot_g_scores(d: dict):
+    fig, axes = plt.subplots(2, 2, figsize=(7.0, 5.8), sharex=True)
+    for ax, src in zip(axes.flat, SOURCES):
+        p = d["panels"][src]
+        n_pos = sum(p["labels"])
+        for label, name in ((0, "faithful"), (1, "hallucinated")):
+            probs = [x for x, y in zip(p["probs"], p["labels"]) if y == label]
+            dens = np.histogram(probs, bins=SCORE_BINS, density=True)[0]
+            ax.stairs(dens, SCORE_BINS, fill=True, alpha=0.4, color=LABEL_COLOURS[name], gid=name)
+        ax.axvline(d["thr_ragtruth_val"], color="black", linestyle="--", linewidth=1.0, gid="thr_ragtruth_val")
+        line2 = f"{n_pos} hallucinated, {len(p['labels']) - n_pos} faithful"
+        if src != "ragtruth":
+            ax.axvline(p["thr_clinical_val"], color=COLOURS["G+C"], linestyle=":", linewidth=1.6, gid="thr_clinical_val")
+            tuned = " + ".join(DISPLAY.get(t, t) for t in p["tuned_on"])
+            line2 += f"\nclinical-val threshold {p['thr_clinical_val']:.2f} ({tuned} val)"
+        ax.set_title(f"{DISPLAY[src]} ({_test_name(src)}), n={len(p['labels'])}\n{line2}", fontsize=8)
+        ax.set_xlim(0, 1)
+    for ax in axes[1]:
+        ax.set_xlabel(f"predicted probability (G, seed {d['seed']})")
+    for ax in axes[:, 0]:
+        ax.set_ylabel("density")
+    handles = [Patch(facecolor=LABEL_COLOURS["faithful"], alpha=0.4, label="faithful"),
+               Patch(facecolor=LABEL_COLOURS["hallucinated"], alpha=0.4, label="hallucinated"),
+               Line2D([], [], color="black", linestyle="--", linewidth=1.0,
+                      label=f"RAGTruth-val threshold ({d['thr_ragtruth_val']:.2f})"),
+               Line2D([], [], color=COLOURS["G+C"], linestyle=":", linewidth=1.6,
+                      label="clinical-val threshold (value in each title)")]
+    fig.subplots_adjust(top=0.84, hspace=0.55, wspace=0.18)
+    fig.legend(handles=handles, loc="lower center", ncol=4, bbox_to_anchor=(0.5, 0.93))
+    return fig
+
+
+def load_latency_requests(latency_dir: str, judge_metrics: str) -> dict:
+    """Per-request seconds per method and hardware: *_requests.jsonl for G and NLI, the judge's client_seconds on
+    the latency-sample rows (as scripts/report_judge.py times it). Each median must equal its latency JSON's pooled
+    median (ValueError otherwise)."""
+    sample_path = os.path.join(latency_dir, LATENCY_SAMPLE)
+    keys = {r["row_key"] for r in _read_jsonl(sample_path) if "row_key" in r}
+    judge_preds = os.path.join(os.path.dirname(judge_metrics), "predictions_main.jsonl")
+    items, inputs = [], [sample_path]
+    for method, stem in BOX_ITEMS:
+        jpath = os.path.join(latency_dir, stem + ".json")
+        lat = _load(jpath)
+        if method == "Judge":
+            recs = [r for r in _read_jsonl(judge_preds) if "row_key" in r and r.get("pass", "main") == "main"]
+            secs = [float(r["client_seconds"]) for r in recs if r["row_key"] in keys]
+            src_path = judge_preds
+        else:
+            src_path = os.path.join(latency_dir, f"{stem}_requests.jsonl")
+            secs = [float(r["seconds"]) for r in _read_jsonl(src_path)]
+        med_json = _get(lat, ["summary", "pooled", "median_s"], jpath)
+        if not np.isclose(np.median(secs), med_json, rtol=1e-9, atol=0):
+            raise ValueError(f"{stem}: median of the per-request times {np.median(secs)} != {jpath} {med_json}")
+        items.append({"method": method, "stem": stem, "hardware": HARDWARE[lat["tag"]][0], "seconds": secs,
+                      "median_s": med_json})
+        inputs += [jpath, src_path]
+    return {"items": items, "inputs": sorted(set(inputs))}
+
+
+@matplotlib.rc_context(STYLE)
+def plot_latency_box(d: dict):
+    fig, ax = plt.subplots(figsize=(6.0, 3.2))
+    data = [it["seconds"] for it in d["items"]]
+    bp = ax.boxplot(data, whis=1.5, patch_artist=True, widths=0.55,
+                    tick_labels=[f"{it['method']}\n{it['hardware']}" for it in d["items"]],
+                    medianprops={"color": "black", "linewidth": 1.2},
+                    flierprops={"marker": "o", "markersize": 2.5, "markerfacecolor": "none", "markeredgewidth": 0.6})
+    for patch, med, it in zip(bp["boxes"], bp["medians"], d["items"]):
+        patch.set_facecolor(COLOURS[it["method"]])
+        patch.set_alpha(0.55)
+        med.set_gid(f"median {it['stem']}")
+    ax.set_yscale("log")
+    ns = sorted({len(it["seconds"]) for it in d["items"]})
+    ax.set_ylabel("seconds per request (log)\nwhiskers 1.5 × IQR; circles outliers")
+    ax.set_title(f"Per-request latency, batch size 1, {' / '.join(map(str, ns))} requests per box")
+    ax.grid(True, axis="y", which="major")
+    return fig
+
+
 # ---- output ---------------------------------------------------------------------------------------------------
 
 @matplotlib.rc_context(STYLE)
@@ -410,6 +692,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--rq2-root", default="results/rq2")
     p.add_argument("--judge-metrics", default="results/judge/qwen2.5-14b/metrics.json")
     p.add_argument("--latency-dir", default="results/latency")
+    p.add_argument("--paired-bootstrap", default="results/paired_bootstrap.json")
+    p.add_argument("--lengths", default="results/analysis_2026-12-02/input_lengths.jsonl.gz")
+    p.add_argument("--g-run", default=G_SCORE_RUN, help="G run folder for g_score_distributions")
+    p.add_argument("--clean-test", default="data/clinical/test.jsonl")
     p.add_argument("--out", default="results/figures")
     return p
 
@@ -421,13 +707,23 @@ def main(argv=None) -> int:
     rq1 = load_rq1(args.runs_root, args.rq1_root)
     rq2 = load_rq2(args.rq2_root)
     fr = load_frontier(args.judge_metrics, args.latency_dir)
+    forest = load_forest(args.paired_bootstrap, args.judge_metrics)
+    lengths = load_lengths(args.lengths)
+    gs = load_g_scores(args.runs_root, args.rq1_root, args.g_run, args.clean_test)
+    lat = load_latency_requests(args.latency_dir, args.judge_metrics)
 
     written = []
     written += save(plot_rq1(rq1), args.out, "rq1_transfer_auroc")
     written += save(plot_rq2(rq2), args.out, "rq2_adaptation")
     written += save(plot_frontier(fr), args.out, "rq3_frontier")
+    written += save(plot_rq2_pointrange(rq2), args.out, "rq2_pointrange")
+    written += save(plot_forest(forest), args.out, "paired_forest")
+    written += save(plot_input_lengths(lengths), args.out, "input_lengths")
+    written += save(plot_g_scores(gs), args.out, "g_score_distributions")
+    written += save(plot_latency_box(lat), args.out, "latency_box")
 
-    inputs = sorted(set(rq1["inputs"] + rq2["inputs"] + fr["inputs"]))
+    inputs = sorted(set(rq1["inputs"] + rq2["inputs"] + fr["inputs"] + forest["inputs"] + lengths["inputs"]
+                        + gs["inputs"] + lat["inputs"]))
     manifest = {
         **git,
         "command": "python -m scripts.make_figures " + " ".join(argv if argv is not None else sys.argv[1:]),
@@ -441,6 +737,26 @@ def main(argv=None) -> int:
                                "roc_auc": _rq_values(rq2["roc_auc"], "rq2"),
                                "pr_auc": _rq_values(rq2["pr_auc"], "rq2")},
             "rq3_frontier": fr["strata"],
+            "rq2_pointrange": {"runs": rq2["runs"], "prevalence": rq2["prevalence"],
+                               "roc_auc": _rq_values(rq2["roc_auc"], "rq2"), "pr_auc": _rq_values(rq2["pr_auc"], "rq2"),
+                               "auroc_axis_floor": POINTRANGE_AUROC_FLOOR},
+            "paired_forest": forest["rows"],
+            "input_lengths": {"window": LENGTH_WINDOW, "bin": LENGTH_BIN, "split": "train",
+                              **{ds: {k: v for k, v in s.items() if k != "totals"}
+                                 for ds, s in lengths["datasets"].items()}},
+            "g_score_distributions": {
+                "run": gs["run"], "seed": gs["seed"], "thr_ragtruth_val": gs["thr_ragtruth_val"], "bins": SCORE_BINS,
+                **{s: {"n": len(p["labels"]), "n_pos": sum(p["labels"]),
+                       "thr_clinical_val": p.get("thr_clinical_val"), "tuned_on": p.get("tuned_on"),
+                       **{name: [float(v) for v in np.histogram([x for x, y in zip(p["probs"], p["labels"]) if y == lab],
+                                                                 bins=SCORE_BINS, density=True)[0]]
+                          for lab, name in ((0, "faithful_density"), (1, "hallucinated_density"))}}
+                   for s, p in gs["panels"].items()}},
+            "latency_box": {"whiskers": "1.5 x IQR (matplotlib boxplot whis=1.5)",
+                            "boxes": [{"method": it["method"], "file": it["stem"], "hardware": it["hardware"],
+                                       "n": len(it["seconds"]), "median_s": it["median_s"],
+                                       "q1_s": float(np.percentile(it["seconds"], 25)),
+                                       "q3_s": float(np.percentile(it["seconds"], 75))} for it in lat["items"]]},
         },
     }
     with open(os.path.join(args.out, "manifest.json"), "w") as f:

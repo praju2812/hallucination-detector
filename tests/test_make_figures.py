@@ -77,13 +77,17 @@ LAT = {"g_t4": {"ragbench_pubmedqa": 0.057, "ragtruth": 0.051},
        "judge_m2-metal": {"ragbench_pubmedqa": 10.76, "ragtruth": 8.85}}
 COST = {"g_t4": {"ragbench_pubmedqa": 0.0104, "ragtruth": 0.00924},
         "nli_t4": {"ragbench_pubmedqa": 0.161, "ragtruth": 0.182}}
-JGC_CI = {"ragbench_pubmedqa": {"lo": -0.11, "hi": 0.13}, "ragtruth": {"lo": -0.20, "hi": 0.12}}  # half-widths .12, .16
+JGC_CI = {"ragbench_pubmedqa": {"point": 0.007, "lo": -0.11, "hi": 0.13},  # half-widths .12, .16
+          "ragtruth": {"point": -0.035, "lo": -0.20, "hi": 0.12},
+          "ragbench_covidqa": {"point": 0.18, "lo": 0.05, "hi": 0.31},
+          "medhallu": {"point": -0.05, "lo": -0.09, "hi": -0.01}}
+JUDGE_N = {"ragtruth": 100, "ragbench_pubmedqa": 100, "ragbench_covidqa": 105, "medhallu": 100}
 HW = {"t4": {"device": "cuda", "gpu": "Tesla T4", "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz"},
       "m2-cpu": {"device": "cpu", "gpu": None, "cpu_model": "Apple M2"},
       "m2-metal": {"device": "ollama-metal", "gpu": None, "cpu_model": "Apple M2"}}
 
 
-def build_tree(root, *, rq2_prev_override=None, latency_sha=None, drop_rq1_source=None):
+def build_tree(root, *, rq2_prev_override=None, latency_sha=None, drop_rq1_source=None, bad_median=False):
     """Write the toy results tree under root; returns the kwargs main()/loaders take."""
     runs, rq1, rq2 = (os.path.join(root, d) for d in ("runs", "results/rq1", "results/rq2"))
     for exp, by_seed in EXP_RUNS.items():
@@ -115,10 +119,10 @@ def build_tree(root, *, rq2_prev_override=None, latency_sha=None, drop_rq1_sourc
         for key in ("g", "c", "gc"):
             strata[src][key] = {"per_seed": {}, "spread": {"roc_auc": {"mean": a[key][0], "std": a[key][1],
                                                                        "min": 0, "max": 1}}}
-    boot = {"sources": {src: {"comparisons": [
+    boot = {"sources": {src: {"n": JUDGE_N[src], "comparisons": [
         {"name": "Judge - G", "summary": {"seed_averaged": {"roc_auc": {"diff": {"point": 0, "lo": -0.5, "hi": 0.5}}}}},
-        {"name": "Judge - G+C", "summary": {"seed_averaged": {"roc_auc": {"diff": {"point": 0, **JGC_CI[src]}}}}},
-    ]} for src in STRATA}}
+        {"name": "Judge - G+C", "summary": {"seed_averaged": {"roc_auc": {"diff": dict(JGC_CI[src])}}}},
+    ]} for src in SOURCES}}
     judge = os.path.join(root, "results/judge/qwen2.5-14b/metrics.json")
     _write(judge, {"subset": {"sample_sha1": SHA, "n_rows": 405},
                    "runs": {"g": {r: {} for r in G_RUNS.values()}},
@@ -132,15 +136,105 @@ def build_tree(root, *, rq2_prev_override=None, latency_sha=None, drop_rq1_sourc
                {"method": method, "tag": tag,
                 "model_id": (G_RUNS[43] + "@abc1234") if method == "g" else "model@x",
                 "hardware": HW[tag], "sample": {"sha1": latency_sha if latency_sha and name == "g_m2-cpu" else SHA},
-                "summary": {"pooled": {"median_s": 99.0},
+                "summary": {"pooled": {"median_s": POOLED[name]},
                             "per_source": {s: {"n": 100, "median_s": v} for s, v in per.items()}},
                 "cost": cost})
-    return {"runs_root": runs, "rq1_root": rq1, "rq2_root": rq2, "judge_metrics": judge, "latency_dir": lat_dir}
+    paths = {"runs_root": runs, "rq1_root": rq1, "rq2_root": rq2, "judge_metrics": judge, "latency_dir": lat_dir}
+    return {**paths, **build_extra(root, paths, bad_median=bad_median)}
 
 
 def _argv(paths, out):
     return ["--runs-root", paths["runs_root"], "--rq1-root", paths["rq1_root"], "--rq2-root", paths["rq2_root"],
-            "--judge-metrics", paths["judge_metrics"], "--latency-dir", paths["latency_dir"], "--out", out]
+            "--judge-metrics", paths["judge_metrics"], "--latency-dir", paths["latency_dir"],
+            "--paired-bootstrap", paths["paired_bootstrap"], "--lengths", paths["lengths"],
+            "--g-run", paths["g_run"], "--clean-test", paths["clean_test"], "--out", out]
+
+
+# ---- toy inputs for the second set of figures ------------------------------------------------------------
+
+# Paired bootstrap: the four primary cells (other - reference, AUROC) plus one non-primary cell that must not show.
+PB = {("G+C - G", "ragbench_pubmedqa"): (0.1406, 0.0741, 0.2049), ("G+C - G", "ragtruth"): (0.0241, 0.0096, 0.0394),
+      ("NLI - G", "ragbench_pubmedqa"): (0.0237, -0.0417, 0.0915), ("NLI - G", "ragtruth"): (-0.0424, -0.0804, -0.0022)}
+PB_EXTRA = ("C - G", "ragbench_pubmedqa", (0.11, 0.05, 0.17))
+PB_N = {"ragtruth": 1800, "ragbench_pubmedqa": 522, "ragbench_covidqa": 105, "medhallu": 1998}
+
+# Per-row lengths: general and clinical train totals (plus rows of other splits that the figure must ignore).
+LEN_TRAIN = {"general": [120, 150, 180, 300, 640, 900, 1100, 1500, 2300, 260],
+             "clinical": [400, 450, 520, 610, 700, 820, 980, 1040, 555, 470, 390]}
+LEN_OTHER = [("general", "test", 5000), ("clinical", "test_full", 4000)]
+
+# G seed 43 scores: (label, prob) per source on RAGTruth test and on the clinical test_full rows; even rows are clean.
+def _probs(src, n=24):
+    k = SOURCES.index(src)
+    return [((i % 3 == 0) * 1, round(((i * 7 + k * 5) % 20) / 20 + 0.01, 4)) for i in range(n)]
+THR = {"ragtruth_val": 0.35, "clinical_val": {s: {"threshold": 0.05 + 0.05 * (s == "medhallu"), "tuned_on": [s]}
+                                              for s in CLIN}}
+
+# Request timings: per latency file, five seconds values; pooled median = the middle value.
+REQ = {"g_t4": [0.04, 0.05, 0.053, 0.06, 0.2], "nli_t4": [0.3, 0.35, 0.38, 0.5, 0.9],
+       "g_m2-cpu": [0.15, 0.18, 0.19, 0.21, 0.3], "nli_m2-cpu": [1.0, 1.2, 1.4, 1.6, 2.5],
+       "judge_m2-metal": [7.0, 8.5, 9.4, 10.0, 14.0]}
+POOLED = {k: sorted(v)[2] for k, v in REQ.items()}
+
+
+def build_extra(root, paths, bad_median=False):
+    from src.rq1 import assign_row_keys
+    from utils.io import write_jsonl
+
+    pb_path = os.path.join(root, "results/paired_bootstrap.json")
+    sources = {s: {"n": PB_N[s], "n_groups": PB_N[s] // 2, "comparisons": []} for s in SOURCES}
+    for (name, src), (pt, lo, hi) in list(PB.items()) + [((PB_EXTRA[0], PB_EXTRA[1]), PB_EXTRA[2])]:
+        sources[src]["comparisons"].append(
+            {"name": name, "summary": {"seed_averaged": {"roc_auc": {"diff": {"point": pt, "lo": lo, "hi": hi}},
+                                                          "pr_auc": {"diff": {"point": 9, "lo": 9, "hi": 9}}}}})
+    _write(pb_path, {"primary": [[c, s, "roc_auc"] for (c, s) in PB], "sources": sources})
+
+    len_path = os.path.join(root, "results/analysis_x/input_lengths.jsonl.gz")
+    recs = [{"dataset": d, "split": "train", "idx": i, "source": "s", "task": "qa", "total": t}
+            for d, ts in LEN_TRAIN.items() for i, t in enumerate(ts)]
+    recs += [{"dataset": d, "split": sp, "idx": 0, "source": "s", "task": "qa", "total": t} for d, sp, t in LEN_OTHER]
+    write_jsonl(recs, len_path)
+
+    g_run = G_RUNS[43]
+    rt = [{"split": "test", "idx": i, "source": "ragtruth", "label": y, "prob": p}
+          for i, (y, p) in enumerate(_probs("ragtruth"))]
+    rt += [{"split": "val", "idx": 0, "source": "ragtruth", "label": 1, "prob": 0.99},
+           {"split": "test", "idx": 99, "source": "halueval", "label": 1, "prob": 0.99}]
+    write_jsonl(rt, os.path.join(paths["runs_root"], g_run, "predictions.jsonl"))
+    full_rows = [{"source": s, "group_id": f"{s}-g{i}", "answer": f"answer {i}", "label": y, "query": "q",
+                  "context": "c"} for s in CLIN for i, (y, _) in enumerate(_probs(s))]
+    keys = assign_row_keys(full_rows)
+    probs = [p for s in CLIN for _, p in _probs(s)]
+    full_preds = [{"split": "test_full", "idx": i, "source": r["source"], "label": r["label"], "prob": p, "row_key": k}
+                  for i, (r, k, p) in enumerate(zip(full_rows, keys, probs))]
+    full_preds.append({"split": "val", "idx": 0, "source": "medhallu", "label": 1, "prob": 0.99, "row_key": "v#0"})
+    write_jsonl(full_preds, os.path.join(paths["rq1_root"], g_run, "predictions.jsonl"))
+    _write(os.path.join(paths["rq1_root"], g_run, "metrics.json"), {"run": g_run, "thresholds": THR})
+    clean_path = os.path.join(root, "data/clinical/test.jsonl")
+    write_jsonl([r for s in CLIN for i, r in enumerate(x for x in full_rows if x["source"] == s) if i % 2 == 0],
+                clean_path)
+
+    lat = paths["latency_dir"]
+    sample_keys = [f"k{i}" for i in range(5)]
+    write_jsonl([{"_header": {}}] + [{"row_key": k} for k in sample_keys], os.path.join(lat, "sample_seed42.jsonl"))
+    for stem, secs in REQ.items():
+        if stem.startswith("judge"):
+            continue
+        write_jsonl([{"row_key": k, "seconds": s} for k, s in zip(sample_keys, secs)],
+                    os.path.join(lat, f"{stem}_requests.jsonl"))
+    judge_rows = [{"_header": {"pass": "main"}}]
+    judge_rows += [{"row_key": k, "pass": "main", "status": "ok", "client_seconds": s}
+                   for k, s in zip(sample_keys, REQ["judge_m2-metal"])]
+    judge_rows.append({"row_key": "extra-covidqa", "pass": "main", "status": "ok", "client_seconds": 999.0})
+    write_jsonl(judge_rows, os.path.join(os.path.dirname(paths["judge_metrics"]), "predictions_main.jsonl"))
+    if bad_median:
+        jp = os.path.join(lat, "nli_t4.json")
+        with open(jp) as f:
+            d = json.load(f)
+        d["summary"]["pooled"]["median_s"] = 123.0
+        _write(jp, d)
+    return {"paired_bootstrap": pb_path, "lengths": len_path, "g_run": g_run, "clean_test": clean_path,
+            "full_rows": full_rows}
 
 
 def _bars(ax):
@@ -189,6 +283,10 @@ def _bar_centres(ax, label):
     return [round(p.get_x() + p.get_width() / 2, 6) for p in c.patches]
 
 
+ALL_FIGURES = ("rq1_transfer_auroc", "rq2_adaptation", "rq3_frontier", "rq2_pointrange", "paired_forest",
+               "input_lengths", "g_score_distributions", "latency_box")
+
+
 # ---- files --------------------------------------------------------------------------------------------------
 
 def test_main_writes_pdf_png_and_manifest(tmp_path):
@@ -197,7 +295,7 @@ def test_main_writes_pdf_png_and_manifest(tmp_path):
     paths = build_tree(str(tmp_path))
     out = str(tmp_path / "figures")
     assert mf.main(_argv(paths, out)) == 0
-    for name in ("rq1_transfer_auroc", "rq2_adaptation", "rq3_frontier"):
+    for name in ALL_FIGURES:
         for ext in ("pdf", "png"):
             p = os.path.join(out, f"{name}.{ext}")
             assert os.path.getsize(p) > 1000, p
@@ -208,7 +306,7 @@ def test_main_writes_pdf_png_and_manifest(tmp_path):
     with open(os.path.join(out, "manifest.json")) as f:
         man = json.load(f)
     assert {"git_sha", "git_dirty", "inputs", "figures"} <= set(man)
-    assert set(man["figures"]) == {"rq1_transfer_auroc", "rq2_adaptation", "rq3_frontier"}
+    assert set(man["figures"]) == set(ALL_FIGURES)
     assert paths["judge_metrics"] in man["inputs"] and len(man["inputs"][paths["judge_metrics"]]) == 40
 
 
@@ -479,3 +577,197 @@ def test_committed_results_plot_their_json_values():
                 if c["name"] == "Judge - G+C"][0]["summary"]["seed_averaged"]["roc_auc"]["diff"]
         hw = mf.load_frontier(REAL["judge_metrics"], REAL["latency_dir"])["strata"][src]["judge_vs_gc_auroc_ci"]
         assert hw["half_width"] == pytest.approx((diff["hi"] - diff["lo"]) / 2)
+
+
+# ---- rq2_pointrange -------------------------------------------------------------------------------------------
+
+def _ranges(ax):
+    """{label: (x list, y list, yerr half-lengths)} for every errorbar series on ax."""
+    out = {}
+    for c in ax.containers:
+        if isinstance(c, ErrorbarContainer):
+            line = c.lines[0]
+            err = [(s[1][1] - s[0][1]) / 2 for s in c.lines[2][0].get_segments()] if c.lines[2] else None
+            out[c.get_label()] = ([float(v) for v in line.get_xdata()], [float(v) for v in line.get_ydata()], err)
+    return out
+
+
+def test_pointrange_equals_json(tmp_path):
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_rq2_pointrange(mf.load_rq2(paths["rq2_root"]))
+    ax_auc, ax_pr = fig.axes[:2]
+    assert ax_auc.get_shared_x_axes().joined(ax_auc, ax_pr)
+    assert ax_auc.get_ylim()[0] == 0.4
+    assert ax_auc.get_ylabel().startswith("AUROC") and ax_pr.get_ylabel().startswith("PR-AUC")
+    for ax, fn in ((ax_auc, _auroc), (ax_pr, _prauc)):
+        rng = _ranges(ax)
+        assert list(rng) == ["G", "C", "G+C"]
+        dots = _seed_dots(ax)
+        for exp, seeds in EXP_RUNS.items():
+            vals = [[fn(exp, s, seed) for seed in sorted(seeds)] for s in SOURCES]
+            xs, ys, err = rng[exp]
+            assert ys == pytest.approx([statistics.mean(v) for v in vals]), exp
+            assert err == pytest.approx([statistics.stdev(v) for v in vals]), exp
+            for x, v in zip(xs, vals):
+                assert dots[round(x, 6)] == pytest.approx(sorted(v)), exp
+        div, = _by_gid(ax, "divider")
+        assert set(div.get_xdata()) == {0.5}
+        assert {t.get_text() for t in ax.texts if t.get_gid() == "group_label"} == {"general", "clinical"}
+    chance, = _by_gid(ax_auc, "chance")
+    assert set(chance.get_ydata()) == {0.5}
+    marks, = _by_gid(ax_pr, "prevalence")
+    assert [seg[0][1] for seg in marks.get_segments()] == pytest.approx([PREV[s][0] / PREV[s][1] for s in SOURCES])
+    assert not fig.texts
+    leg, = fig.legends
+    assert {"G", "C", "G+C", "seed", "chance (AUROC 0.5)", "prevalence"} <= {t.get_text() for t in leg.get_texts()}
+
+
+def test_pointrange_below_axis_raises(tmp_path):
+    paths = build_tree(str(tmp_path))
+    d = mf.load_rq2(paths["rq2_root"])
+    d["roc_auc"]["C"]["ragtruth"] = [0.30, 0.31]
+    with pytest.raises(ValueError, match="0.4"):
+        mf.plot_rq2_pointrange(d)
+
+
+# ---- paired_forest --------------------------------------------------------------------------------------------
+
+def test_forest_equals_json(tmp_path):
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_forest(mf.load_forest(paths["paired_bootstrap"], paths["judge_metrics"]))
+    ax, = fig.axes
+    rows = {}
+    for c in ax.containers:
+        if isinstance(c, ErrorbarContainer):
+            segs = c.lines[2][0].get_segments()
+            for x, y, s in zip(c.lines[0].get_xdata(), c.lines[0].get_ydata(), segs):
+                rows[float(y)] = (c.get_label(), float(x), float(s[0][0]), float(s[1][0]))
+    ticks = {float(t): lab.get_text() for t, lab in zip(ax.get_yticks(), ax.get_yticklabels())}
+    expected = [("primary", c, s, v, PB_N[s]) for (c, s), v in PB.items()]
+    expected += [("secondary (405 rows)", "Judge - G+C", s, (JGC_CI[s]["point"], JGC_CI[s]["lo"], JGC_CI[s]["hi"]),
+                  JUDGE_N[s]) for s in mf.FOREST_SOURCES]
+    assert len(rows) == len(expected) == 8
+    got = sorted(rows.items(), reverse=True)  # top to bottom
+    for (y, (block, pt, lo, hi)), (eb, comp, src, (ept, elo, ehi), n) in zip(got, expected):
+        assert block == eb
+        assert (pt, lo, hi) == pytest.approx((ept, elo, ehi)), (comp, src)
+        assert comp in ticks[y] and mf.DISPLAY[src] in ticks[y] and f"n={n}" in ticks[y]
+    assert not any(lab.startswith("C - G ") for lab in ticks.values())  # the non-primary cell is not drawn
+    zero, = _by_gid(ax, "zero")
+    assert set(zero.get_xdata()) == {0}
+    assert {t.get_text() for t in ax.texts if t.get_gid() == "block_label"} == {"primary", "secondary (405 rows)"}
+    assert "95%" in ax.get_xlabel()
+    assert not fig.texts
+
+
+# ---- input_lengths --------------------------------------------------------------------------------------------
+
+def test_input_lengths_histograms_and_lines(tmp_path):
+    import numpy as np
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_input_lengths(mf.load_lengths(paths["lengths"]))
+    assert len(fig.axes) == 2
+    for ax, ds in zip(fig.axes, ("general", "clinical")):
+        L = np.array(LEN_TRAIN[ds], dtype=float)
+        step, = _by_gid(ax, "hist")
+        values, edges, _ = step.get_data()
+        assert list(values) == list(np.histogram(L, bins=edges)[0])
+        assert edges[0] == 0 and (np.diff(edges) == mf.LENGTH_BIN).all() and edges[-1] >= L.max()
+        (w,), (m2,), (p95,) = _by_gid(ax, "window"), _by_gid(ax, "mean2sd"), _by_gid(ax, "p95")
+        assert set(w.get_xdata()) == {1024}
+        assert m2.get_xdata()[0] == pytest.approx(L.mean() + 2 * L.std(ddof=1))
+        assert p95.get_xdata()[0] == pytest.approx(np.percentile(L, 95))
+        assert ax.get_yscale() == "log"
+        texts = [t.get_text() for t in ax.get_legend().get_texts()]
+        assert any("1,024" in t for t in texts) and any("mean + 2 SD" in t for t in texts) and any("p95" in t for t in texts)
+        assert "train" in ax.get_title()
+    assert not fig.texts
+
+
+# ---- g_score_distributions --------------------------------------------------------------------------------------
+
+def test_g_scores_histograms_and_thresholds(tmp_path):
+    import numpy as np
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_g_scores(mf.load_g_scores(paths["runs_root"], paths["rq1_root"], paths["g_run"], paths["clean_test"]))
+    assert len(fig.axes) == 4
+    for ax, src in zip(fig.axes, SOURCES):
+        rows = _probs(src)
+        if src != "ragtruth":
+            rows = rows[::2]  # the clean rows
+        for label, gid in ((0, "faithful"), (1, "hallucinated")):
+            step, = _by_gid(ax, gid)
+            values, edges, _ = step.get_data()
+            assert edges == pytest.approx(np.arange(0, 1.0001, 0.05))
+            probs = [p for y, p in rows if y == label]
+            assert list(values) == pytest.approx(list(np.histogram(probs, bins=edges, density=True)[0])), (src, gid)
+        rt, = _by_gid(ax, "thr_ragtruth_val")
+        assert set(rt.get_xdata()) == {THR["ragtruth_val"]}
+        clin = _by_gid(ax, "thr_clinical_val")
+        if src == "ragtruth":
+            assert not clin
+        else:
+            assert set(clin[0].get_xdata()) == {THR["clinical_val"][src]["threshold"]}
+        assert mf.DISPLAY[src] in ax.get_title()
+    assert not fig.texts
+
+
+# ---- latency_box ----------------------------------------------------------------------------------------------
+
+def test_latency_box_medians_equal_json(tmp_path):
+    import numpy as np
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_latency_box(mf.load_latency_requests(paths["latency_dir"], paths["judge_metrics"]))
+    ax, = fig.axes
+    assert ax.get_yscale() == "log"
+    assert "1.5" in ax.get_ylabel() and "IQR" in ax.get_ylabel()
+    for method, stem in mf.BOX_ITEMS:
+        med, = _by_gid(ax, f"median {stem}")
+        assert list(med.get_ydata()) == pytest.approx([POOLED[stem]] * 2)
+        assert med.get_ydata()[0] == pytest.approx(np.median(REQ[stem]))  # the extra judge row (999 s) is excluded
+    assert len([t for t in ax.get_xticklabels() if t.get_text()]) == len(mf.BOX_ITEMS)
+
+
+def test_latency_box_median_mismatch_raises(tmp_path):
+    paths = build_tree(str(tmp_path), bad_median=True)
+    with pytest.raises(ValueError, match="nli_t4"):
+        mf.load_latency_requests(paths["latency_dir"], paths["judge_metrics"])
+
+
+# ---- committed results, second set ------------------------------------------------------------------------------
+
+@pytest.mark.skipif(not all(os.path.exists(p) for p in list(REAL.values()) + [
+    "results/paired_bootstrap.json", "results/analysis_2026-12-02/input_lengths.jsonl.gz", "data/clinical/test.jsonl"]),
+    reason="committed results not present")
+def test_committed_results_second_set():
+    import numpy as np
+    from utils.io import read_jsonl
+    # forest: the primary cells of results/paired_bootstrap.json
+    pb = _load("results/paired_bootstrap.json")
+    d = mf.load_forest("results/paired_bootstrap.json", REAL["judge_metrics"])
+    prim = [r for r in d["rows"] if r["block"] == "primary"]
+    assert [(r["comparison"], r["source"]) for r in prim] == [(c, s) for c, s, _ in pb["primary"]]
+    for r in prim:
+        cell, = [c for c in pb["sources"][r["source"]]["comparisons"] if c["name"] == r["comparison"]]
+        diff = cell["summary"]["seed_averaged"]["roc_auc"]["diff"]
+        assert (r["point"], r["lo"], r["hi"]) == (diff["point"], diff["lo"], diff["hi"])
+    # lengths: train totals from the committed per-row file
+    recs = read_jsonl("results/analysis_2026-12-02/input_lengths.jsonl.gz")
+    fig = mf.plot_input_lengths(mf.load_lengths("results/analysis_2026-12-02/input_lengths.jsonl.gz"))
+    for ax, ds in zip(fig.axes, ("general", "clinical")):
+        L = np.array([r["total"] for r in recs if r["dataset"] == ds and r["split"] == "train"], dtype=float)
+        values, edges, _ = _by_gid(ax, "hist")[0].get_data()
+        assert values.sum() == len(L)
+        assert _by_gid(ax, "p95")[0].get_xdata()[0] == pytest.approx(np.percentile(L, 95))
+    # latency: box medians equal the JSON medians
+    fig = mf.plot_latency_box(mf.load_latency_requests(REAL["latency_dir"], REAL["judge_metrics"]))
+    for method, stem in mf.BOX_ITEMS:
+        med = _by_gid(fig.axes[0], f"median {stem}")[0].get_ydata()[0]
+        assert med == pytest.approx(_load(f"results/latency/{stem}.json")["summary"]["pooled"]["median_s"])
+    # G seed 43 thresholds from results/rq1
+    g = mf.load_g_scores(REAL["runs_root"], REAL["rq1_root"], mf.G_SCORE_RUN, "data/clinical/test.jsonl")
+    m = _load(f"results/rq1/{mf.G_SCORE_RUN}/metrics.json")
+    assert g["thr_ragtruth_val"] == m["thresholds"]["ragtruth_val"]
+    for s in CLIN:
+        assert g["panels"][s]["thr_clinical_val"] == m["thresholds"]["clinical_val"][s]["threshold"]
+        assert len(g["panels"][s]["probs"]) == m["test_clean"][s]["n"]

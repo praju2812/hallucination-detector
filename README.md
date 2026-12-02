@@ -62,7 +62,10 @@ on an Apple M2 GPU (not priced). On the M2 CPU: G 0.192 s, NLI 1.395 s.
 | NLI - G | RAGTruth (test) | -0.0424 [-0.0804, -0.0022] |
 
 **Figures** ([results/figures/](results/figures)): [RQ1 transfer](results/figures/rq1_transfer_auroc.png),
-[RQ2 adaptation](results/figures/rq2_adaptation.png), [RQ3 accuracy vs latency](results/figures/rq3_frontier.png)
+[RQ2 adaptation](results/figures/rq2_adaptation.png) (also as [point ranges](results/figures/rq2_pointrange.png)),
+[RQ3 accuracy vs latency](results/figures/rq3_frontier.png), [paired differences](results/figures/paired_forest.png),
+[input lengths](results/figures/input_lengths.png), [G score distributions](results/figures/g_score_distributions.png),
+[per-request latency](results/figures/latency_box.png)
 (PDF versions alongside). An index of every results file and the script that wrote it is in
 [results/README.md](results/README.md).
 
@@ -295,6 +298,12 @@ python -m scripts.report_truncation --config configs/base.yaml --data-dir data/u
 
 ```bash
 python -m scripts.report_truncation --config configs/base.yaml --data-dir data/clinical
+```
+
+Per-row encoded input lengths for every split (`results/analysis_2026-12-02/input_lengths.jsonl.gz` and `.md`):
+
+```bash
+python -m scripts.analysis.input_lengths
 ```
 
 ### 5. Latency
