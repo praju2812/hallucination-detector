@@ -77,6 +77,7 @@ LAT = {"g_t4": {"ragbench_pubmedqa": 0.057, "ragtruth": 0.051},
        "judge_m2-metal": {"ragbench_pubmedqa": 10.76, "ragtruth": 8.85}}
 COST = {"g_t4": {"ragbench_pubmedqa": 0.0104, "ragtruth": 0.00924},
         "nli_t4": {"ragbench_pubmedqa": 0.161, "ragtruth": 0.182}}
+JGC_CI = {"ragbench_pubmedqa": {"lo": -0.11, "hi": 0.13}, "ragtruth": {"lo": -0.20, "hi": 0.12}}  # half-widths .12, .16
 HW = {"t4": {"device": "cuda", "gpu": "Tesla T4", "cpu_model": "Intel(R) Xeon(R) CPU @ 2.00GHz"},
       "m2-cpu": {"device": "cpu", "gpu": None, "cpu_model": "Apple M2"},
       "m2-metal": {"device": "ollama-metal", "gpu": None, "cpu_model": "Apple M2"}}
@@ -114,10 +115,14 @@ def build_tree(root, *, rq2_prev_override=None, latency_sha=None, drop_rq1_sourc
         for key in ("g", "c", "gc"):
             strata[src][key] = {"per_seed": {}, "spread": {"roc_auc": {"mean": a[key][0], "std": a[key][1],
                                                                        "min": 0, "max": 1}}}
+    boot = {"sources": {src: {"comparisons": [
+        {"name": "Judge - G", "summary": {"seed_averaged": {"roc_auc": {"diff": {"point": 0, "lo": -0.5, "hi": 0.5}}}}},
+        {"name": "Judge - G+C", "summary": {"seed_averaged": {"roc_auc": {"diff": {"point": 0, **JGC_CI[src]}}}}},
+    ]} for src in STRATA}}
     judge = os.path.join(root, "results/judge/qwen2.5-14b/metrics.json")
     _write(judge, {"subset": {"sample_sha1": SHA, "n_rows": 405},
                    "runs": {"g": {r: {} for r in G_RUNS.values()}},
-                   "strata": strata})
+                   "strata": strata, "bootstrap": boot})
 
     lat_dir = os.path.join(root, "results/latency")
     for name, per in LAT.items():
@@ -170,6 +175,26 @@ def _by_gid(ax, gid):
     return [a for a in ax.get_children() if a.get_gid() == gid]
 
 
+def _fig_text(fig, gid):
+    texts = [t for t in fig.texts if t.get_gid() == gid]
+    assert len(texts) == 1, gid
+    return texts[0].get_text()
+
+
+def _seed_dots(ax):
+    """{bar centre x (rounded): sorted y of the seed dots drawn on that bar}."""
+    out = {}
+    for coll in _by_gid(ax, "seeds"):
+        for x, y in coll.get_offsets():
+            out.setdefault(round(float(x), 6), []).append(float(y))
+    return {k: sorted(v) for k, v in out.items()}
+
+
+def _bar_centres(ax, label):
+    c, = [c for c in ax.containers if isinstance(c, BarContainer) and c.get_label() == label]
+    return [round(p.get_x() + p.get_width() / 2, 6) for p in c.patches]
+
+
 # ---- files --------------------------------------------------------------------------------------------------
 
 def test_main_writes_pdf_png_and_manifest(tmp_path):
@@ -213,8 +238,14 @@ def test_rq1_bars_equal_json(tmp_path):
     assert [t.get_text().split("\n")[0] for t in ax.get_xticklabels()] == ["RAGTruth", "PubMedQA", "CovidQA",
                                                                            "MedHallu"]
     assert ax.get_ylabel() == "AUROC"
+    assert ax.get_title() == ""
     chance, = _by_gid(ax, "chance")
     assert set(chance.get_ydata()) == {0.5}
+    dots = _seed_dots(ax)
+    for x, v in zip(_bar_centres(ax, "G"), vals):
+        assert dots[x] == pytest.approx(sorted(v))
+    note = _fig_text(fig, "footnote")
+    assert "AUROC 0.5" in note and "seed" in note
 
 
 def test_rq1_missing_source_for_a_seed_raises(tmp_path):
@@ -238,6 +269,21 @@ def test_rq2_both_panels_equal_json(tmp_path):
             heights, err = bars[exp]
             assert heights == pytest.approx([statistics.mean(v) for v in vals]), exp
             assert err == pytest.approx([statistics.stdev(v) for v in vals]), exp
+            dots = _seed_dots(ax)
+            for x, v in zip(_bar_centres(ax, exp), vals):
+                assert dots[x] == pytest.approx(sorted(v)), exp
+    note = _fig_text(fig, "footnote")
+    assert "AUROC 0.5" in note and "seed" in note
+
+
+def test_rq2_divider_between_general_and_clinical(tmp_path):
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_rq2(mf.load_rq2(paths["rq2_root"]))
+    for ax in fig.axes[:2]:
+        div, = _by_gid(ax, "divider")
+        assert set(div.get_xdata()) == {0.5}  # between RAGTruth (x=0) and the first clinical source (x=1)
+        labels = {t.get_text() for t in ax.texts if t.get_gid() == "group_label"}
+        assert labels == {"general", "clinical"}
 
 
 def test_rq2_prevalence_marks_sit_at_json_prevalence(tmp_path):
@@ -270,45 +316,89 @@ EXPECTED_POINTS = [  # (label prefix, latency file, AUROC key, marker, priced)
 ]
 
 
+def _dodge(prefix, lat):
+    """Expected horizontal offset factor: only the G-family points sharing G's T4 latency are dodged."""
+    return mf.DODGE[prefix.split(" (")[0]] if lat == "g_t4" else 1.0
+
+
 def test_frontier_points_equal_json(tmp_path):
     paths = build_tree(str(tmp_path))
     fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
-    assert len(fig.axes) >= 2
-    for ax, src in zip(fig.axes[:2], STRATA):
+    assert len(fig.axes) == 2
+    for ax, src in zip(fig.axes, STRATA):
         assert ax.get_xscale() == "log"
         assert ax.get_ylabel() == "AUROC"
+        assert ax.get_ylim()[0] == 0.25
+        assert ax.get_legend() is None  # one shared figure legend instead
         pts = _points(ax)
         assert len(pts) == len(EXPECTED_POINTS)
         for prefix, lat, key, marker, priced in EXPECTED_POINTS:
             label, = [lb for lb in pts if lb.startswith(prefix)]
+            assert "$" not in label, label
             x, y, mk, err = pts[label]
-            assert x == pytest.approx(LAT[lat][src]), label
+            assert x == pytest.approx(LAT[lat][src] * _dodge(prefix, lat)), label
             a = FR_AUC[src][key]
             assert y == pytest.approx(a[0] if isinstance(a, tuple) else a), label
             assert mk == marker, label
             if isinstance(a, tuple) and lat == "g_t4":
                 assert err == pytest.approx(a[1]), label
-            if priced:
-                assert f"${mf.fmt_cost(COST[lat][src])}/1k" in label, label
-            else:
-                assert "$" not in label, label
 
 
-def test_frontier_c_and_gc_share_g_latency(tmp_path):
+def test_frontier_dodge_is_applied_and_true_latency_kept(tmp_path):
     paths = build_tree(str(tmp_path))
-    fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
+    data = mf.load_frontier(paths["judge_metrics"], paths["latency_dir"])
+    assert mf.DODGE["C"] == 1.0 and mf.DODGE["G"] < 1.0 < mf.DODGE["G+C"]
+    fig = mf.plot_frontier(data)
     pts = _points(fig.axes[0])
-    xs = {pts[lb][0] for lb in pts if lb.split(" (")[0] in ("G", "C", "G+C") and "T4" in lb}
-    assert len(xs) == 1
+    xs = [pts[lb][0] for lb in pts if lb.split(" (")[0] in ("G", "C", "G+C") and "T4" in lb]
+    assert len(set(xs)) == 3  # visibly separated
+    for src in STRATA:  # the data (and so the manifest) keep the measured latency
+        for p in data["strata"][src]["points"]:
+            assert p["median_latency_s"] == LAT[p["latency_file"]][src]
+            assert p["plot_x"] == pytest.approx(p["median_latency_s"] * p["x_offset_factor"])
+
+    out = str(tmp_path / "figures")
+    mf.main(_argv(paths, out))
+    with open(os.path.join(out, "manifest.json")) as f:
+        man = json.load(f)
+    for src in STRATA:
+        for p in man["figures"]["rq3_frontier"][src]["points"]:
+            assert p["median_latency_s"] == LAT[p["latency_file"]][src]
 
 
-def test_frontier_legend_names_each_hardware(tmp_path):
+def test_frontier_cost_annotations(tmp_path):
     paths = build_tree(str(tmp_path))
     fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
-    texts = " | ".join(t.get_text() for leg in fig.legends + [a.get_legend() for a in fig.axes if a.get_legend()]
-                       for t in leg.get_texts())
-    for hw in ("T4 GPU", "M2 CPU", "M2 GPU"):
-        assert hw in texts
+    for ax, src in zip(fig.axes, STRATA):
+        (g_note,), (nli_note,) = _by_gid(ax, "cost_g"), _by_gid(ax, "cost_nli")
+        assert f"${mf.fmt_cost(COST['g_t4'][src])}" in g_note.get_text()
+        assert f"${mf.fmt_cost(COST['nli_t4'][src])}" in nli_note.get_text()
+        assert g_note.xy[0] == pytest.approx(LAT["g_t4"][src])      # placed at the G-family cluster
+        assert nli_note.xy[0] == pytest.approx(LAT["nli_t4"][src])  # and at the T4 NLI point
+        assert len([t for t in ax.texts if "$" in t.get_text()]) == 2  # no cost elsewhere
+
+
+def test_frontier_shared_legend(tmp_path):
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
+    leg, = fig.legends
+    texts = [t.get_text() for t in leg.get_texts()]
+    for name in ("G", "C", "G+C", "NLI", "Judge", "T4 GPU", "M2 CPU", "M2 GPU"):
+        assert name in texts
+    assert not any("$" in t for t in texts)
+
+
+def test_frontier_footnote(tmp_path):
+    paths = build_tree(str(tmp_path))
+    fig = mf.plot_frontier(mf.load_frontier(paths["judge_metrics"], paths["latency_dir"]))
+    note = _fig_text(fig, "footnote")
+    assert "Batch" not in note
+    assert "100 rows per panel" in note
+    assert "offset" in note and "share G's T4 latency" in note
+    for src in STRATA:
+        hw = (JGC_CI[src]["hi"] - JGC_CI[src]["lo"]) / 2
+        assert f"±{hw:.2f}" in note
+    assert "results/judge.md" in note
 
 
 def test_fmt_cost():
@@ -372,8 +462,14 @@ def test_committed_results_plot_their_json_values():
             label, = [lb for lb in pts if lb.startswith(prefix)]
             lj = _load(f"results/latency/{lat}.json")
             y = st[key]["spread"]["roc_auc"]["mean"] if key in ("g", "c", "gc") else st[key]["roc_auc"]
-            assert pts[label][0] == pytest.approx(lj["summary"]["per_source"][src]["median_s"]), label
+            x = lj["summary"]["per_source"][src]["median_s"] * _dodge(prefix, lat)
+            assert pts[label][0] == pytest.approx(x), label
             assert pts[label][1] == pytest.approx(y), label
             assert pts[label][2] == marker, label
             if priced:
-                assert f"${mf.fmt_cost(lj['cost']['per_source_cost_per_1000'][src])}/1k" in label
+                gid = "cost_g" if lat == "g_t4" else "cost_nli"
+                note, = _by_gid(ax, gid)
+                assert f"${mf.fmt_cost(lj['cost']['per_source_cost_per_1000'][src])}" in note.get_text()
+        diff = [c for c in jm["bootstrap"]["sources"][src]["comparisons"]
+                if c["name"] == "Judge - G+C"][0]["summary"]["seed_averaged"]["roc_auc"]["diff"]
+        assert f"±{(diff['hi'] - diff['lo']) / 2:.2f}" in _fig_text(fig, "footnote")

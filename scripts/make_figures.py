@@ -9,8 +9,11 @@ decision D5), so the figures agree with results/rq2.md and results/judge.md.
                          Clean clinical test (results/rq2/<run>.json "test") plus RAGTruth ("general").
     rq3_frontier         On the judge rows (results/judge/<model>/metrics.json strata): AUROC against median
                          latency per request (results/latency/*.json, per-source median, batch 1), log x.
-                         Two panels: clean PubMedQA, RAGTruth. Marker shape = hardware; cost per 1,000 requests
-                         in the label where the latency file prices it.
+                         Two panels: clean PubMedQA, RAGTruth. Marker shape = hardware; one shared legend; cost
+                         per 1,000 requests annotated at the T4 points the latency files price. G, C and G+C share
+                         G's T4 latency and are dodged on the plot only (DODGE); the manifest keeps the measured
+                         latency. Footnote: the judge's paired interval against G+C (judge metrics bootstrap).
+    rq1 and rq2 bars also show each seed as a dot.
 
 Output (--out, default results/figures): <name>.pdf and <name>.png (300 dpi) per figure, and manifest.json
 (input files with sha1, git state read once at start, every plotted value).
@@ -32,6 +35,7 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
 
 from src.rq1 import spread  # noqa: E402
 from src.train import git_state  # noqa: E402
@@ -52,6 +56,11 @@ HARDWARE = {"t4": ("T4 GPU", "o"), "m2-cpu": ("M2 CPU", "^"), "m2-metal": ("M2 G
 FRONTIER_POINTS = [("G", "g_t4", "g"), ("C", "g_t4", "c"), ("G+C", "g_t4", "gc"), ("NLI", "nli_t4", "nli"),
                    ("G", "g_m2-cpu", "g"), ("NLI", "nli_m2-cpu", "nli"), ("Judge", "judge_m2-metal", "judge")]
 SEED_KEYS = {"g", "c", "gc"}  # strata entries holding a seed spread rather than one value
+# G, C and G+C sit at the same (G's) T4 latency; on the plot only, they are spread by these multiplicative factors
+# on the log x axis so the three markers do not overlap. The data and manifest keep the measured latency.
+DODGE = {"G": 1 / 1.15, "C": 1.0, "G+C": 1.15}
+FRONTIER_YLIM = (0.25, 1.0)
+JUDGE_CI_COMPARISON = "Judge - G+C"  # footnote: width of the judge's paired interval against G+C
 
 STYLE = {
     "font.family": "sans-serif",
@@ -226,11 +235,19 @@ def load_frontier(judge_metrics: str, latency_dir: str) -> dict:
                 auroc, sd = _get(st, [key, "roc_auc"], f"{judge_metrics} {src}"), None
             cost = ((d.get("cost") or {}).get("per_source_cost_per_1000") or {}).get(src)
             hw = HARDWARE[d["tag"]][0]
-            label = f"{method} ({hw}, ${fmt_cost(cost)}/1k)" if cost is not None else f"{method} ({hw})"
+            factor = DODGE[method] if stem == "g_t4" else 1.0
             points.append({"method": method, "latency_file": stem, "hardware": hw, "tag": d["tag"],
                            "auroc": auroc, "auroc_sd": sd, "median_latency_s": ps["median_s"],
-                           "cost_per_1000": cost, "label": label})
-        strata[src] = {"n": st["n"], "n_pos": st["n_pos"], "prevalence": st["prevalence"], "points": points}
+                           "x_offset_factor": factor, "plot_x": ps["median_s"] * factor,
+                           "cost_per_1000": cost, "label": f"{method} ({hw})"})
+        comps = [c for c in _get(jm, ["bootstrap", "sources", src, "comparisons"], judge_metrics)
+                 if c.get("name") == JUDGE_CI_COMPARISON]
+        if len(comps) != 1:
+            raise ValueError(f"{judge_metrics} {src}: expected one {JUDGE_CI_COMPARISON!r} comparison")
+        diff = _get(comps[0], ["summary", "seed_averaged", "roc_auc", "diff"], f"{judge_metrics} {src}")
+        strata[src] = {"n": st["n"], "n_pos": st["n_pos"], "prevalence": st["prevalence"], "points": points,
+                       "judge_vs_gc_auroc_ci": {"comparison": JUDGE_CI_COMPARISON, "lo": diff["lo"],
+                                                "hi": diff["hi"], "half_width": (diff["hi"] - diff["lo"]) / 2}}
     return {"strata": strata, "inputs": inputs}
 
 
@@ -246,18 +263,33 @@ def _bar_stats(values: dict) -> tuple[list, list]:
     return [x["mean"] for x in sp], [x["std"] if x["std"] is not None else 0.0 for x in sp]
 
 
+def _seed_dots(ax, xs: list, values: dict):
+    """One small dot per seed on each bar (x = bar centre), drawn over the bar and its SD error bar."""
+    pts = [(x, v) for x, s in zip(xs, SOURCES) for v in values[s]]
+    ax.scatter([p[0] for p in pts], [p[1] for p in pts], s=7, color="black", linewidths=0, zorder=4,
+               gid="seeds", label="_nolegend_")
+
+
+def _footnote(fig, y: float, text: str):
+    fig.text(0.5, y, text, ha="center", va="top", fontsize=7, gid="footnote")
+
+
+BAR_NOTE = "Bars: mean across seeds; error bars: SD; dots: individual seeds. Dotted line: AUROC 0.5 (chance)."
+
+
 @matplotlib.rc_context(STYLE)
 def plot_rq1(d: dict):
     fig, ax = plt.subplots(figsize=(3.4, 2.5))
     means, sds = _bar_stats(d["auroc"])
     x = list(range(len(SOURCES)))
     ax.bar(x, means, yerr=sds, width=0.6, color=COLOURS["G"], label="G", **BAR_KW)
+    _seed_dots(ax, x, d["auroc"])
     _chance(ax)
     ax.set_xticks(x, [f"{DISPLAY[s]}\n{'test' if s == 'ragtruth' else 'clean test'}\nn={d['n'][s]}"
                       for s in SOURCES])
     ax.set_ylim(0, 1)
     ax.set_ylabel("AUROC")
-    ax.set_title(f"G across sources (mean ± SD, {len(d['runs'])} seeds)")
+    _footnote(fig, -0.16, f"G, {len(d['runs'])} seeds. {BAR_NOTE}".replace(" Dotted", "\nDotted"))
     return fig
 
 
@@ -269,24 +301,35 @@ def plot_rq2(d: dict):
     for ax, metric, name in ((axes[0], "roc_auc", "AUROC"), (axes[1], "pr_auc", "PR-AUC")):
         for i, exp in enumerate(EXPERIMENTS):
             means, sds = _bar_stats(d[metric][exp])
-            ax.bar([xi + (i - 1) * width for xi in x], means, yerr=sds, width=width, color=COLOURS[exp],
-                   label=exp, **BAR_KW)
+            xs = [xi + (i - 1) * width for xi in x]
+            ax.bar(xs, means, yerr=sds, width=width, color=COLOURS[exp], label=exp, **BAR_KW)
+            _seed_dots(ax, xs, d[metric][exp])
         if metric == "roc_auc":
             _chance(ax)
         else:
             ys = [d["prevalence"][s] for s in SOURCES]
             ax.hlines(ys, [xi - 1.6 * width for xi in x], [xi + 1.6 * width for xi in x], colors="black",
                       linestyles="--", linewidth=1.0, zorder=3, gid="prevalence", label="prevalence")
+        # RAGTruth (x = 0) is the general source; the rest are clinical.
+        ax.axvline(0.5, color="#bbbbbb", linewidth=0.8, zorder=0, gid="divider")
+        for gx, text, ha in ((0.45, "general", "right"), (0.55, "clinical", "left")):
+            ax.text(gx, 1.04, text, ha=ha, va="top", fontsize=7, color="#777777", gid="group_label")
         ax.set_xticks(x, [f"{DISPLAY[s]}\nn={d['n'][s]}" for s in SOURCES])
         ax.set_ylim(0, 1.05)
         ax.set_ylabel(name)
         ax.yaxis.set_tick_params(labelleft=True)
         ax.set_title(f"{name} (mean ± SD across seeds)")
     handles, labels = axes[1].get_legend_handles_labels()
+    handles.append(Line2D([], [], linestyle="none", marker="o", markersize=3, color="black"))
+    labels.append("seed")
     fig.legend(handles, labels, loc="lower center", ncol=len(labels), bbox_to_anchor=(0.5, 1.0))
-    fig.text(0.5, -0.06, "Clinical sources: clean test. RAGTruth: test. Dashed line: prevalence "
-             "(PR-AUC of a random scorer).", ha="center", fontsize=7)
+    _footnote(fig, -0.07, f"Clinical sources: clean test; RAGTruth: test. {BAR_NOTE}\n"
+              "Dashed line: prevalence (PR-AUC of a random scorer).")
     return fig
+
+
+def _cost_note(cost: float) -> str:
+    return f"${fmt_cost(cost)} per 1k"
 
 
 @matplotlib.rc_context(STYLE)
@@ -295,29 +338,59 @@ def plot_frontier(d: dict):
     for ax, src in zip(axes, FRONTIER_STRATA):
         st = d["strata"][src]
         for p in st["points"]:
+            lo, hi = p["auroc"] - (p["auroc_sd"] or 0), p["auroc"] + (p["auroc_sd"] or 0)
+            if lo < FRONTIER_YLIM[0] or hi > FRONTIER_YLIM[1]:
+                raise ValueError(f"{src} {p['label']}: AUROC {lo:.3f}-{hi:.3f} outside the axis {FRONTIER_YLIM}")
             hollow = p["tag"] != "t4"   # M2 points hollow so they read as a second machine at a glance
-            ax.errorbar([p["median_latency_s"]], [p["auroc"]],
+            ax.errorbar([p["plot_x"]], [p["auroc"]],
                         yerr=[p["auroc_sd"]] if p["auroc_sd"] is not None else None,
                         fmt=HARDWARE[p["tag"]][1], color=COLOURS[p["method"]], markersize=6,
                         markerfacecolor="white" if hollow else COLOURS[p["method"]],
                         markeredgewidth=1.2, elinewidth=0.8, label=p["label"], zorder=3)
+        # Cost per 1,000 requests, written once next to the T4 G-family cluster and once next to T4 NLI.
+        g_family = [p for p in st["points"] if p["latency_file"] == "g_t4"]
+        top = max(p["auroc"] + (p["auroc_sd"] or 0) for p in g_family)
+        g_cost = g_family[0]["cost_per_1000"]
+        if g_cost is not None:
+            ax.annotate(_cost_note(g_cost), xy=(g_family[0]["median_latency_s"], top), xytext=(0, 4),
+                        textcoords="offset points", ha="center", va="bottom", fontsize=7, gid="cost_g")
+        nli = [p for p in st["points"] if p["latency_file"] == "nli_t4"]
+        if nli and nli[0]["cost_per_1000"] is not None:
+            ax.annotate(_cost_note(nli[0]["cost_per_1000"]), xy=(nli[0]["median_latency_s"], nli[0]["auroc"]),
+                        xytext=(0, -8), textcoords="offset points", ha="center", va="top", fontsize=7,
+                        gid="cost_nli")
         _chance(ax)
         ax.set_xscale("log")
+        xs = [p["plot_x"] for p in st["points"]]
+        ax.set_xlim(min(xs) / 3, max(xs) * 2)  # room left of the T4 cluster for its cost label
         ax.grid(True, axis="x", which="major")
         ax.set_xlabel("median latency per request (s, log scale)")
         ax.set_ylabel("AUROC")
         ax.yaxis.set_tick_params(labelleft=True)
         title = "PubMedQA (clean test)" if src == "ragbench_pubmedqa" else f"{DISPLAY[src]} (test)"
-        ax.set_title(f"{title}, n={st['n']}, prevalence {st['prevalence']:.2f}")
-        ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, handletextpad=0.3, columnspacing=0.8)
-    ylo = min(min(p["auroc"] - (p["auroc_sd"] or 0) for p in d["strata"][s]["points"]) for s in FRONTIER_STRATA)
-    axes[0].set_ylim(min(0.45, ylo - 0.05), 1.0)
-    hw = [Line2D([], [], linestyle="none", marker=m, color="black", markerfacecolor="white" if t != "t4" else "black",
-                 label=name) for t, (name, m) in HARDWARE.items()]
-    fig.legend(handles=hw, loc="upper center", ncol=len(hw), bbox_to_anchor=(0.5, 1.08), title=None)
+        ax.set_title(f"{title}, prevalence {st['prevalence']:.2f}")
+    axes[0].set_ylim(*FRONTIER_YLIM)
+
+    methods = list(dict.fromkeys(p["method"] for s in FRONTIER_STRATA for p in d["strata"][s]["points"]))
+    handles = [Patch(facecolor=COLOURS[m], edgecolor="none", label=m) for m in methods]
+    handles += [Line2D([], [], linestyle="none", marker=m, color="black",
+                       markerfacecolor="white" if t != "t4" else "black", label=name)
+                for t, (name, m) in HARDWARE.items()]
     fig.subplots_adjust(wspace=0.3)
-    fig.text(0.5, -0.36, "Batch 1. C and G+C share G's architecture, so they use G's T4 latency. Error bars: SD "
-             "across seeds. Cost: AWS on-demand T4 price; M2 runs are not priced.", ha="center", fontsize=7)
+    fig.legend(handles=handles, loc="upper center", ncol=len(handles), bbox_to_anchor=(0.5, -0.04),
+               handletextpad=0.4, columnspacing=1.0)
+
+    ns = {d["strata"][s]["n"] for s in FRONTIER_STRATA}
+    rows = (f"{ns.pop()} rows per panel" if len(ns) == 1 else
+            "rows per panel: " + ", ".join(f"{DISPLAY[s]} {d['strata'][s]['n']}" for s in FRONTIER_STRATA))
+    ci = " and ".join(f"±{d['strata'][s]['judge_vs_gc_auroc_ci']['half_width']:.2f} ({DISPLAY[s]})"
+                      for s in FRONTIER_STRATA)
+    _footnote(fig, -0.14,
+              f"{rows}. G, C and G+C share G's T4 latency (same architecture) and are offset horizontally for "
+              "visibility only.\n"
+              f"Paired 95% intervals for the judge against G+C (AUROC difference) span {ci} (results/judge.md).\n"
+              "Error bars: SD across seeds. Cost per 1,000 requests at the AWS on-demand T4 price; "
+              "M2 runs are not priced.")
     return fig
 
 
