@@ -72,7 +72,7 @@ QUERY_HEAD = f"Question: {QUERY} Context:"
 
 # ------ module surface --------
 def test_input_format_constant():
-    """The format string is fixed by PHASES.md and recorded in config_snapshot.json."""
+    """The format string is fixed (it is part of the model input) and recorded in config_snapshot.json."""
     assert INPUT_FORMAT == "Question: {query} Context: {context}"
 
 

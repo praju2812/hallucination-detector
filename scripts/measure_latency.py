@@ -4,19 +4,19 @@ One request = one full call, text in -> result out (tokenisation, NLI sentence s
 forward pass), with a device sync before the clock stops. Batch size 1, one request at a time. Model loading is
 timed once (startup_s); warm-up requests are run first and not recorded.
 
-Sample (decision, 24 Nov): 50 RAGTruth QA + 50 RAGTruth Summary rows (data/unified_v2/test.jsonl, as they are) and
+Sample (fixed, so every method is timed on the same rows): 50 RAGTruth QA + 50 RAGTruth Summary rows (data/unified_v2/test.jsonl, as they are) and
 100 rows of each clean clinical test source (data/clinical/test.jsonl), chosen by sha1("<seed>:<row_key>") order.
 It is written once to results/latency/sample_seed<seed>.jsonl and reused by every method (G, NLI, later the judge),
 so latencies are comparable row for row.
 
-Cost (AE-1 §3.6, after Luna): cost per 1,000 requests = hourly price / (qps * 3600) * 1000, qps = measured
+Cost, with the cost formula of Belyi et al. (2025, Luna): cost per 1,000 requests = hourly price / (qps * 3600) * 1000, qps = measured
 throughput at batch size 1. Monthly cost = monthly instance price * target qps / qps per instance, only when
 --target-qps is given. Prices are parameters with a stated source, never looked up by this script.
 
 Usage (repo root):
     python -m scripts.measure_latency --method g --device cpu --checkpoint ../Hallucination_detector/runs/run_seed43_20261121_000845/best.pt --tag m2-cpu
     python -m scripts.measure_latency --method nli --device cpu --tag m2-cpu
-    python -m scripts.measure_latency --print-kaggle          # T4 command list (Prajakta runs it)
+    python -m scripts.measure_latency --print-kaggle          # print the Kaggle T4 command list
 Output: results/latency/<method>_<tag>.json (summary) and <method>_<tag>_requests.jsonl (one line per request).
 
 Spec: tests/test_measure_latency.py.
@@ -45,7 +45,7 @@ from utils.io import read_jsonl, write_jsonl
 SAMPLE_STRATA = {("ragtruth", "qa"): 50, ("ragtruth", "summary"): 50, ("ragbench_pubmedqa", None): 100,
                  ("ragbench_covidqa", None): 100, ("medhallu", None): 100}
 GENERAL_TEST = "data/unified_v2/test.jsonl"
-CLINICAL_TEST = "data/clinical/test.jsonl"          # clean clinical test (rule 6)
+CLINICAL_TEST = "data/clinical/test.jsonl"          # clean clinical test (rows sharing a question or passage with training removed)
 OUT_DIR = "results/latency"
 SAMPLE_FIELDS = ("row_key", "source", "task", "group_id", "query", "context", "answer", "label", "split_file")
 P95_METHOD = "numpy.percentile(q=95), linear interpolation"
@@ -58,7 +58,7 @@ def _stratum(row: dict) -> tuple[str, str | None]:
 
 
 def _hash_order(seed: int, key: str) -> str:
-    return hashlib.sha1(f"{seed}:{key}".encode("utf-8")).hexdigest()   # hard rule 3: sha1, never hash()
+    return hashlib.sha1(f"{seed}:{key}".encode("utf-8")).hexdigest()   # sha1, never hash(): hash() is salted per process
 
 
 def build_latency_sample(general_rows: list[dict], clinical_rows: list[dict], seed: int) -> list[dict]:
@@ -219,7 +219,7 @@ def load_method(method: str, args) -> MethodHandle:
     raise ValueError(f"unknown method {method!r}")
 
 
-# ---- timing, statistics and cost (TEMPLATES: Prajakta writes the bodies) -------------------------
+# ---- timing, statistics and cost ---------------------------------------------------------------
 
 def time_requests(fn: Callable[[dict], dict], rows: list[dict], warmup: int, sync: Callable[[], None]) -> list[dict]:
     """Time one full call of `fn` per row, batch size 1, after `warmup` untimed calls.
@@ -313,7 +313,7 @@ def summarize_latency(records: list[dict]) -> dict:
     }
 
 def cost_per_1000(price_per_hour: float, qps: float) -> float:
-    """Cost of 1,000 requests on one instance (Luna): price_per_hour / (qps * 3600) * 1000.
+    """Cost of 1,000 requests on one instance (the cost formula of Belyi et al. (2025, Luna)): price_per_hour / (qps * 3600) * 1000.
 
     qps = measured throughput at batch size 1 (latency_stats(...)["throughput_rps"]).
     Raises ValueError if qps <= 0 or price_per_hour < 0.
@@ -330,7 +330,7 @@ def cost_per_1000(price_per_hour: float, qps: float) -> float:
     return cost
 
 def monthly_cost(monthly_price: float, target_qps: float | None, qps_per_instance: float) -> float | None:
-    """Monthly cost to serve `target_qps`: monthly_price * target_qps / qps_per_instance (AE-1 §3.6).
+    """Monthly cost to serve `target_qps`: monthly_price * target_qps / qps_per_instance (the cost formula of Belyi et al. (2025, Luna)).
 
     Returns None when target_qps is None (no target given). Raises ValueError if qps_per_instance <= 0.
     """
@@ -357,7 +357,7 @@ def monthly_cost(monthly_price: float, target_qps: float | None, qps_per_instanc
 
 KAGGLE_COMMANDS = """\
 # Kaggle notebook, GPU T4 x1. Inputs: this repo cloned from GitHub; the seed 43 best.pt as a Kaggle dataset.
-# Paths are absolute under /kaggle/working/ (hard rule 9). The sample file is the committed one (never resampled).
+# Paths are absolute under /kaggle/working/ (only /kaggle/working/ is kept as notebook output). The sample file is the committed one (never resampled).
 !git clone https://github.com/<you>/<repo>.git /kaggle/working/repo
 %cd /kaggle/working/repo
 !pip install -q transformers==5.22.2 pysbd==0.3.4

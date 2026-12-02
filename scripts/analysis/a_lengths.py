@@ -1,4 +1,4 @@
-"""Part A (supervisor analysis, 11 Nov): untruncated input length distribution on data/unified_v2.
+"""Part A (input-length check, 11 Nov): untruncated input length distribution on data/unified_v2.
 
 Length per row = special tokens + "Question: {query} Context: {context}" + response, tokenised with the
 ModernBERT tokenizer exactly as src/encoding.py does, with NO truncation (self-checked against the Collator).

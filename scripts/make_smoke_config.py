@@ -1,4 +1,4 @@
-"""Write the smoke-run config (Phase 2 decision D1; Phase 5 adds C and G+C).
+"""Write the smoke-run config (a short run on tiny data that checks the pipeline before the reported runs; Phase 5 adds C and G+C).
 
 The --base config with ONLY these changed: every data path -> a tiny file of the same family, epochs -> 1, out_dir.
     data/unified_v2/... -> data/unified_v2/tiny.jsonl

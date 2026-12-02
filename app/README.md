@@ -24,7 +24,7 @@ Client("http://127.0.0.1:7860/").predict("question", "context", "response", Fals
 # -> (probability, label text, details dict with prob, label, threshold, model_id[, nli])
 ```
 
-## Deploy to a Space (Prajakta does the uploads)
+## Deploy to a Space
 
 1. Model repo (public) with the run's three files:
 

@@ -1,4 +1,4 @@
-"""Part D (supervisor analysis, 11 Nov): does the kept question carry label information?
+"""Part D (label-cue check, 11 Nov): does the kept question carry label information?
 
 For HaluEval and RAGTruth QA rows of data/unified_v2 (all splits), single-feature AUROC for the label of
   (i)   question-answer content-word Jaccard        (iii) context-answer content-word Jaccard

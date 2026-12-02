@@ -1,4 +1,4 @@
-"""Smoke config (Phase 2, decision D1): base.yaml with ONLY the data paths, epochs and out_dir changed.
+"""Smoke config (a short run on tiny data before the reported runs): base.yaml with ONLY the data paths, epochs and out_dir changed.
 
 Run: python -m pytest tests/test_smoke_config.py
 """

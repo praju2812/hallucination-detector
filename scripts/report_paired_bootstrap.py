@@ -54,7 +54,7 @@ COMPARISONS = [
     {"name": "G+C - G", "ref": "G", "other": "G+C"},
 ]
 
-# Fixed before the run (Prajakta, 30 Nov 2026). Everything else is secondary.
+# Fixed before the run (30 Nov 2026). Everything else is secondary.
 PRIMARY = {
     ("G+C - G", "ragbench_pubmedqa", "roc_auc"),
     ("G+C - G", "ragtruth", "roc_auc"),

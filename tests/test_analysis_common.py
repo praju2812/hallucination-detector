@@ -1,4 +1,4 @@
-"""Output folder and default inputs of the supervisor-analysis scripts (scripts/analysis/, plumbing).
+"""Output folder and default inputs of the data-check scripts (scripts/analysis/, plumbing).
 
 The 11 Nov output (results/analysis_2026-11-11/) is a dated record: no analysis script may write into it again.
 

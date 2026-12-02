@@ -1,7 +1,7 @@
 """Dissertation figures from the committed results files (plumbing; no metric is computed or typed here).
 
-Every plotted number is read from a results JSON; mean and SD across seeds use src.rq1.spread (sample SD, n - 1,
-decision D5), so the figures agree with results/rq2.md and results/judge.md.
+Every plotted number is read from a results JSON; mean and SD across seeds use src.rq1.spread (sample SD, n - 1),
+so the figures agree with results/rq2.md and results/judge.md.
 
     rq1_transfer_auroc   G's AUROC: RAGTruth test (runs/<G run>/metrics.json) and the three clean clinical test
                          sources (results/rq1/<G run>.json, test_clean). Mean +/- SD across seeds.

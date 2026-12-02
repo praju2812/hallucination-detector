@@ -1,4 +1,4 @@
-"""Shared plumbing for the read-only supervisor analysis (scripts/analysis/).
+"""Shared plumbing for the read-only data checks (input lengths, test-side overlap, label cues; scripts/analysis/).
 
 Nothing here changes data, configs or the pipeline. Clinical data logic is not reimplemented here: Part B and the
 clinical half of Part A import functions from scripts/build_clinical.py, pinned to BUILD_CLINICAL_SHA.

@@ -133,7 +133,7 @@ def assign_row_keys(rows: list[dict]) -> list[str]:
     Rules:
         - base = hashlib.sha1(f"{source}|{group_id}|{answer}".encode("utf-8")).hexdigest()
         - occurrence = how many EARLIER rows in `rows` had the same base (0 for the first one).
-          test_full has 3 identical CovidQA rows (decision, 17 Nov: keep all), so they become #0, #1, #2.
+          test_full has 3 identical CovidQA rows (all kept, as in the official test set), so they become #0, #1, #2.
         - nothing else (query, context, label) goes into the key.
     Invariant: a row gets the same key in test_full and in clean test as long as none of its duplicates was
     removed before it (true today: the duplicated rows are not in clean test; derive_clean_predictions checks).
@@ -401,7 +401,7 @@ def spread(values: list[float]) -> dict:
 
     One value -> std None (undefined). Raises ValueError on an empty list or any None value
     (a None means a metric was undefined for some seed; averaging around it would hide that).
-    Same convention as scripts/summarize_runs.summarize_source (decision D5).
+    Same convention as scripts/summarize_runs.summarize_source.
     """
     # validate and convert to np.array
     if len(values) == 0:

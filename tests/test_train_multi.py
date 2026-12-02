@@ -1,8 +1,8 @@
 """Phase 5 (RQ2): train.py with several test sets and configurable selection sources.
 
-Spec for the templates (you write the bodies):
+Spec for:
     T1 selection_mask, T2 evaluate_test_sets, T3 merge_per_source (src/train.py)
-and for your two edits:
+and for the two call sites:
     validate_and_save_best_model and evaluate_on_test call T1; evaluate_on_test takes test_loaders (a dict).
 Plumbing tested here too: select_sources_from_cfg, named_test_sets, build_metrics_summary,
 resolved_training_values vs the real scheduler, and what scripts/mvp_check.py M4 sees.

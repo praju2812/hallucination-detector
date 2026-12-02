@@ -84,7 +84,7 @@ def test_ragtruth_qa_empty_question_raises():
 
 @pytest.mark.parametrize("n", [25, 103, 116, 200])
 def test_ragtruth_summary_query_drops_word_limit(n):
-    """Decision 1: the word limit N is removed, so every Summary row gets the same query."""
+    """The word limit N is removed, so every Summary row gets the same query."""
     assert _ragtruth_query(summary_record(n)) == "Summarize the following news"
 
 

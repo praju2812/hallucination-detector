@@ -1,17 +1,17 @@
 """Spec for scripts/build_clinical.py (Phase 3, M2).
 
-Decisions:
-  D3  group_id = sha1 of the normalised question (lowercase, collapse whitespace, strip), no source prefix.
-  D4  cross-dataset overlap = normalised question OR any shared passage (sha1 of normalised passage text).
+Rules:
+  - group_id = sha1 of the normalised question (lowercase, collapse whitespace, strip), no source prefix.
+  - cross-dataset overlap = normalised question OR any shared passage (sha1 of normalised passage text).
       A passage gets a key only if its normalised text has >= min_words words (default 8; 0 keeps every
       non-empty passage), so boilerplate such as "None." is not overlap. build() and the audit use the default.
   Removal rule :
       training data (clinical train + general train) is never reduced; val and test GROUPS with a row sharing a
       question or an 8+ word passage with it are removed and returned separately (removed_by says why);
       the full test set is kept as test_full; val x test passage sharing is reported only, question sharing must be 0.
-  D6  contexts are joined in RAGTruth QA style: "passage 1:{p1}\\n\\npassage 2:{p2}".
-  D7  unlabelled rows dropped only where expected (RAGBench PubMedQA validation: 1); a test row never.
-  D8  hand-check: 25 + 25 per RAGBench subset from the FULL test; labelling file has no label.
+  - contexts are joined in RAGTruth QA style: "passage 1:{p1}\\n\\npassage 2:{p2}".
+  - unlabelled rows dropped only where expected (RAGBench PubMedQA validation: 1); a test row never.
+  - hand-check: 25 + 25 per RAGBench subset from the FULL test; labelling file has no label.
   Flag shares_passage_with_train on full-test rows: passage in clinical train or general train (not val).
 
 Toy records only: no network, no `datasets` import.
@@ -96,7 +96,7 @@ def row(query, passages, label=0, source="ragbench_pubmedqa", answer="a"):
     }
 
 
-# ---------------------------------------------------------------- 1. question_group_id (D3)
+# ---------------------------------------------------------------- 1. question_group_id
 def test_group_id_is_sha1_of_normalised_question():
     assert question_group_id("Does X cause Y?") == sha1("does x cause y?")
 
@@ -143,7 +143,7 @@ def test_label_non_bool_raises(v):
         ragbench_label(v)
 
 
-# ---------------------------------------------------------------- 3-4. join_passages / split_passages (D6)
+# ---------------------------------------------------------------- 3-4. join_passages / split_passages
 def test_join_matches_ragtruth_style():
     assert join_passages(["Alpha.", "Beta."]) == "passage 1:Alpha.\n\npassage 2:Beta."
 
@@ -316,7 +316,7 @@ def test_split_artificial_independent_of_pythonhashseed():
     assert outs[0] == outs[1]
 
 
-# ---------------------------------------------------------------- 8. overlap_keys (D4)
+# ---------------------------------------------------------------- 8. overlap_keys
 def test_overlap_keys_question_and_passages():
     r = row("Does X help?", [long_p("Doc A"), long_p("Doc B")])
     keys = overlap_keys(r)
@@ -343,7 +343,7 @@ def test_overlap_keys_short_passage_skipped_by_default():
 
 
 def test_overlap_keys_short_shared_passage_not_overlap_by_default():
-    """The D5 case: two different questions sharing only boilerplate ("None.") do not overlap."""
+    """The MedHallu boilerplate case: two different questions sharing only boilerplate ("None.") do not overlap."""
     a, b = row("Q1?", ["None.", "a1"]), row("Q2?", ["None.", "b1"])
     assert not overlap_keys(a) & overlap_keys(b)
 
@@ -419,14 +419,14 @@ def test_drop_overlap_reference_untouched_and_order_kept():
 
 
 def test_drop_overlap_custom_keys_question_only():
-    """D2/D9 use a question-only key: passage sharing alone does not remove a row."""
+    """With a question-only key, passage sharing alone does not remove a row."""
     q_only = lambda r: {k for k in overlap_keys(r) if k.startswith("q:")}
     rows = [row("Q1?", [long_p("shared")]), row("Q2?", ["x"])]
     kept, removed = drop_overlap(rows, [row("Q2?", [long_p("shared")])], keys=q_only)
     assert [r["query"] for r in kept] == ["Q1?"] and [r["query"] for r in removed] == ["Q2?"]
 
 
-# ---------------------------------------------------------------- drop_unlabelled guard (FULL, D7)
+# ---------------------------------------------------------------- drop_unlabelled guard (FULL)
 def _lab(labels):
     return [dict(row(f"Q{i}?", ["p"]), label=l) for i, l in enumerate(labels)]
 
@@ -455,7 +455,7 @@ def test_unlabelled_none_expected_none_found():
     assert n == 0 and len(kept) == 2
 
 
-# ---------------------------------------------------------------- hand-check sample (FULL, D8)
+# ---------------------------------------------------------------- hand-check sample (FULL)
 def _test_rows(n_pos, n_neg, source="ragbench_covidqa"):
     out = []
     for i in range(n_pos + n_neg):
@@ -508,17 +508,17 @@ def toy_raw():
     pubmedqa train  every row                                          -> kept (training is never reduced)
     pubmedqa val    'Leak to val?'       question also in pubmedqa train        -> removed (question:clinical_train)
     pubmedqa val    'Val general?'       passage GENERAL-V in general train      -> removed (passage:general_train)
-    pubmedqa val    'Val touches art?'   passage RB-VAL-P in pqa_artificial train -> removed (old D4b, now val side)
+    pubmedqa val    'Val touches art?'   passage RB-VAL-P in pqa_artificial train -> removed (val side)
     pubmedqa val    'Val passage?'       passage VAL-ONLY only in a test row     -> kept (val x test reported only)
-    pubmedqa val    'No label?'          unlabelled                              -> D7 drop (not a removal)
+    pubmedqa val    'No label?'          unlabelled                              -> dropped as unlabelled (not a removal)
     pubmedqa test   'Leak to test?'      question also in pubmedqa train         -> removed (question)
     pubmedqa test   'Test sharing?'      passage SHARED-RB in pubmedqa train     -> removed (passage), flagged
     pubmedqa test   'Group test?' x2     one row has SHARED-G (in train), one not -> both removed (one 'group')
     pubmedqa test   'Val-only passage?'  passage only in val                     -> kept, not flagged
     pubmedqa test   'Boilerplate test?'  shares only 'None.' with train          -> kept, not flagged
     covidqa test    'Covid general?'     passage GENERAL-P in general train      -> removed (passage:general_train)
-    medhallu test   'MedHallu test?'     passage MH-TEST-K in pubmedqa train     -> removed (old D4a)
-    medhallu test   'MedHallu D5?'       passage MH-D5-K in pqa_artificial train -> removed (old D5)
+    medhallu test   'MedHallu test?'     passage MH-TEST-K in pubmedqa train     -> removed
+    medhallu test   'MedHallu D5?'       passage MH-D5-K in pqa_artificial train -> removed
     medhallu test   'MedHallu val-shared?' passage MH-VT-K only in pqa_artificial val -> kept (val is not training)
     pqa_artificial  'Art boilerplate?'   shares only 'None.' with test           -> stays in train
     Placement of the pqa_artificial rows at seed 42 / val_frac 0.2 is checked in test_build_toy_placement.
@@ -641,7 +641,7 @@ def test_build_val_removals(built):
     splits, removed, _ = built
     assert _queries(removed["val"]) == {"Leak to val?", "Val general?", "Val touches art?"}
     assert {"Val passage?", "Covid val?", "Art shares with test?"} <= _queries(splits["val"])  # val x test: kept
-    assert "No label?" not in _queries(splits["val"] + removed["val"])  # D7 drop, not an overlap removal
+    assert "No label?" not in _queries(splits["val"] + removed["val"])  # dropped as unlabelled, not an overlap removal
 
 
 def test_build_test_removals(built):

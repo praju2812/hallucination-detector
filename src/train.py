@@ -144,7 +144,7 @@ def build_run_snapshot(cfg: dict) -> dict:
 
 # ---- Phase 5 (RQ2): config readers and run records (plumbing) -----------------------------------
 
-DEFAULT_SELECT_SOURCES = ["ragtruth"]   # G: model selection and threshold on RAGTruth validation rows (hard rule 4)
+DEFAULT_SELECT_SOURCES = ["ragtruth"]   # G: model selection and threshold on RAGTruth validation rows (HaluEval rows are too easy to guide selection)
 
 
 def select_sources_from_cfg(cfg: dict) -> list[str]:
@@ -261,7 +261,7 @@ def evaluate_test_sets(model, test_loaders: dict, thr: float, cfg: dict, device:
         model: the best checkpoint, already loaded (evaluate() puts it in eval mode).
         test_loaders: {set name: unshuffled loader}, in config order. G: {"test": loader};
                       C and G+C: {"test": general test, "test_full": clinical test_full}.
-        thr: the threshold tuned on the selection rows of VALIDATION (never on test, hard rule 4).
+        thr: the threshold tuned on the selection rows of VALIDATION (never on test).
         cfg: the full config (prediction_records needs cfg["data"]).
         device: "cuda", "mps" or "cpu".
     Output: (per_test_set, records)
@@ -416,7 +416,7 @@ def evaluate(model, loader, device):
 def train_one_epoch(model, loader, loss_fn, optim, scheduler, cfg, device, scaler) -> None:
     """Train the model for one epoch."""
     model.train()
-    t0 = time.perf_counter()   # wall time per epoch, read off the step log (decision D1)
+    t0 = time.perf_counter()   # wall time per epoch, read off the step log (used to plan how many seeds fit the GPU budget)
     for step, batch in enumerate(loader):
 
         enc = {k: v.to(device) for k, v in batch["enc"].items() if k != "labels"}

@@ -1,6 +1,6 @@
 """Spec for src/paired_bootstrap.py.
 
-paired_cluster_bootstrap is a TEMPLATE (Prajakta writes the body): its tests fail with NotImplementedError until then.
+paired_cluster_bootstrap: the paired cluster bootstrap of a metric difference.
 align_predictions is plumbing and is tested as written.
 """
 
@@ -30,7 +30,7 @@ def toy(n_groups=40, rows_per_group=3, seed=1):
     return labels, groups, p_a, p_b
 
 
-# ---- paired_cluster_bootstrap (template) ----------------------------------------------------
+# ---- paired_cluster_bootstrap ----------------------------------------------------
 
 def test_identical_methods_give_zero_difference():
     y, g, a, _ = toy()

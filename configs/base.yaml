@@ -3,7 +3,7 @@
 # The whole point of this file: the model is niche-agnostic. To move from the
 # general training set to a niche evaluation set later, you change paths here,
 # not code. Train on RAGTruth/HaluEval now; drop in the niche dataset as a
-# held-out test set once your supervisor signs off on the topic.
+# held-out test set, used only for final evaluation.
 
 experiment: "G"        # G | C | G+C, recorded in config_snapshot.json
 

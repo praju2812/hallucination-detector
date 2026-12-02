@@ -1,4 +1,4 @@
-"""Phase 7: Gradio app (app/app.py). Runs now: score() is replaced by a fake, so no template body is needed.
+"""Phase 7: Gradio app (app/app.py). score() is replaced by a fake, so no checkpoint is needed.
 
 Skipped when gradio is not installed (it is only in requirements-app.txt, not the training requirements).
 

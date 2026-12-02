@@ -233,8 +233,8 @@ def test_markdown_layout(toy):
     assert text.index("## Clean clinical test (headline)") < text.index("## Full clinical test (contamination contrast)")
     assert "| G | C | G+C | C - G | G+C - G |" in text
     assert "F1 @ RAGTruth-val threshold" in text
-    assert "reporting only" in text                          # threshold (b) label (decision D3)
-    assert "0.05" in text and "not resolvable" in text       # decision D4
+    assert "reporting only" in text                          # threshold (b) is labelled reporting only
+    assert "0.05" in text and "not resolvable" in text       # differences under 0.05 are not resolvable with 3 seeds
     assert "—" not in text                                   # no em dashes in reports
     train_sec = text.split("## Training data")[1].split("## Runs")[0]
     assert f"| G+C |" in train_sec and str(len(toy["rows"]["gen_train"]) + len(toy["rows"]["clin_train"])) in train_sec

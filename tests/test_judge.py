@@ -1,7 +1,6 @@
-"""Phase 8 (RQ3): spec for the LLM-judge templates in src/judge.py.
+"""Phase 8 (RQ3): spec for the LLM-judge functions in src/judge.py.
 
-Every test here calls a template, so all of them fail with NotImplementedError until the bodies are written.
-The paper-protocol tests are skipped until PAPER_PROMPT and the protocol are supplied.
+The paper-protocol tests are skipped: the MedHallu paper-protocol pass was not run.
 
 Run: python -m pytest tests/test_judge.py
 """
@@ -325,7 +324,7 @@ class TestJudgeMetrics:
 
 # ---- parse_paper_output (protocol not supplied yet) ---------------------------------------------------
 
-@pytest.mark.skipif(judge.PAPER_PROMPT is None, reason="paper prompt and scoring protocol not supplied yet [CHECK]")
+@pytest.mark.skipif(judge.PAPER_PROMPT is None, reason="the MedHallu paper-protocol pass was not run")
 class TestParsePaperOutput:
     def test_returns_verdict_and_status(self):
         # Replace with protocol-specific cases once the paper's protocol is supplied.

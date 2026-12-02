@@ -3,7 +3,7 @@
 Reads every run_seed*/ folder under a root (metrics.json, config_snapshot.json, val_history.json,
 predictions.jsonl), keeps the valid runs of one experiment, and reports per source:
 prevalence, PR-AUC, F1 at each run's validation-tuned threshold, AUROC, as mean +/- sample std [min, max]
-(decision D5). The blended all-source number in metrics.json is never reported.
+(sample SD, since the seeds are a sample of possible training runs). The blended all-source number in metrics.json is never reported.
 With a truncation flags file it also reports RAGTruth test rows split into context-truncated vs not.
 
 Run:  python -m scripts.summarize_runs runs
@@ -107,7 +107,7 @@ def summarize_source(runs: list[dict], source: str) -> dict:
          "pr_auc":  {"mean": float, "std": float | None, "min": float, "max": float},
          "f1":      {... same four keys ...},
          "roc_auc": {... same four keys ...}}
-        std = SAMPLE standard deviation (n-1), decision D5. With one run std is None (undefined).
+        std = SAMPLE standard deviation (n-1): the seeds are a sample of possible runs. With one run std is None (undefined).
     Invariants:
         every run is evaluated on the same test file, so n and n_pos are identical across runs.
     """

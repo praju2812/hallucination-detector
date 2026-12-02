@@ -14,7 +14,7 @@ Writes:
     results/rq2/<run>.json           thin summary (clean clinical test, full clinical test, general test)
     results/rq2.md                   G | C | G+C tables
 
-Decisions (Prajakta, 21 Nov): headline = clean clinical test, full beside it (contamination contrast); threshold (b)
+Reporting choices: headline = clean clinical test, full beside it (contamination contrast); threshold (b)
 kept for all three models, reporting only; differences are descriptive (mean +/- SD, difference of means).
 All metric logic is reused: src/metrics.py, src/rq1.py and scripts/report_rq1.compute_seed_metrics.
 """
@@ -43,7 +43,7 @@ GEN = ["ragtruth", "halueval"]
 ALL_NAMES = {**NAMES, "ragtruth": "RAGTruth", "halueval": "HaluEval"}
 EXPECTED_MAX_LENGTH, EXPECTED_RESP_MAX, EXPECTED_TRUNCATION = 1024, 384, "fit_first"
 RENAME = {"at_ragtruth_thr": "at_own_thr", "f1_at_ragtruth_thr": "f1_at_own_thr"}
-RESOLUTION = 0.05            # decision D4: with 3 seeds, smaller PR-AUC differences are not resolvable
+RESOLUTION = 0.05            # with 3 seeds, smaller PR-AUC differences are not resolvable
 TEST_SETS = [("test_clean", "Clean clinical test (headline)"), ("test_full", "Full clinical test (contamination contrast)")]
 MEDHALLU_FIELDS = ["difficulty", "category"]
 DIFFICULTY_ORDER = ["easy", "medium", "hard"]
@@ -151,7 +151,7 @@ def _yp(preds):
 
 def general_block(preds: list[dict], own_thr: float) -> tuple[dict, float]:
     """RAGTruth and HaluEval test metrics at the run's own threshold and at a threshold tuned on its RAGTruth
-    validation predictions (decision D1). Returns (block, ragtruth_val_threshold)."""
+    validation predictions (so one RAGTruth-validation threshold is reported for every model). Returns (block, ragtruth_val_threshold)."""
     val_rt = [p for p in preds if p["split"] == "val" and p["source"] == "ragtruth"]
     if not val_rt:
         raise ValueError("no RAGTruth validation predictions")

@@ -6,7 +6,7 @@ Functions:
   truncation_split_metrics(preds, flags, thr) -> RAGTruth test metrics for truncated vs untruncated rows
 Plumbing: load_runs, filter_runs, format_report.
 
-Decisions used: D5 spread = sample std (n-1) plus min and max.
+Spread = sample std (n-1), since the seeds are a sample of possible runs, plus min and max.
 
 Run: python -m pytest tests/test_summarize_runs.py
 """
@@ -57,7 +57,7 @@ def _run(seed):
 RUNS = [_run(s) for s in (42, 43, 44)]
 
 
-# ---- summarize_source (TEMPLATE) ---------------------------------------------
+# ---- summarize_source --------------------------------------------------------
 
 def test_summarize_source_mean_sample_std_min_max():
     out = summarize_source(RUNS, "ragtruth")
@@ -109,7 +109,7 @@ def test_summarize_source_no_runs_raises():
         summarize_source([], "ragtruth")
 
 
-# ---- peak_epoch (TEMPLATE) ----------------------------------------------------
+# ---- peak_epoch ---------------------------------------------------------------
 
 def test_peak_epoch_last():
     assert peak_epoch([{"epoch": 0, "pr_auc": 0.6}, {"epoch": 1, "pr_auc": 0.7}]) == 1
@@ -138,7 +138,7 @@ def test_peak_epoch_empty_raises():
         peak_epoch([])
 
 
-# ---- truncation_split_metrics (TEMPLATE) --------------------------------------
+# ---- truncation_split_metrics -------------------------------------------------
 
 # RAGTruth test rows idx 0-3 truncated, 4-7 untruncated. group_id repeats in pairs (not unique, like RAGTruth).
 T_LABELS, T_PROBS = [1, 0, 1, 0], [0.9, 0.2, 0.4, 0.6]

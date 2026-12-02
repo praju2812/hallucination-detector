@@ -35,7 +35,7 @@ from src.train import EXPERIMENTS, get_device, select_sources_from_cfg
 DEFAULT_RUN_DIR = "runs/run_seed43_20261121_000845"
 NLI_METRICS_PATH = "results/nli/DeBERTa-v3-large-mnli-fever-anli-ling-wanli/metrics.json"
 
-# What a servable run must have been trained with (rule 7 and the fit_first decision of 20 Nov)
+# What a servable run must have been trained with (the reported-run settings: max_length 1024, response budget 384, fit_first truncation)
 SERVE_MAX_LENGTH = 1024
 SERVE_RESP_MAX = 384
 SERVE_TRUNCATION = "fit_first"

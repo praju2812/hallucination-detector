@@ -1,4 +1,4 @@
-"""Part B (supervisor analysis, 11 Nov): what happens if overlap is removed from the TEST side (training never reduced)?
+"""Part B (test-side overlap check, 11 Nov): what happens if overlap is removed from the TEST side (training never reduced)?
 
 Rule: a clinical test row is removed if it shares its question, or any passage, with the training data:
     clinical train BEFORE any training-side removal (RAGBench PubMedQA train, RAGBench CovidQA train,
@@ -10,8 +10,8 @@ RAGTruth Summary rows are left out of QUESTION comparisons (their query is the c
 Reported:
   B1 per clinical test source: rows / positives before and after, prevalence, % removed, question-only / passage-only / both
   B2 which training part each removal touches
-  B3 the same rule on the D4 and D5 cases
-  B4 train x val overlap (D9 and the rest), reported only, never removed
+  B3 the same rule on the earlier candidate removals (PubMedQA val and MedHallu test vs pqa_artificial)
+  B4 train x val overlap, reported only, never removed
   B5 hand-check feasibility (RAGBench positives and negatives left vs 25 per class)
   B6 Hanley-McNeil SE of AUROC (at AUROC 0.75) before vs after
   B7 general test rows touching clinical train (G+C)
@@ -152,7 +152,7 @@ def main() -> None:
             c = count_hits(bc, rows, idx, mw)
             c.pop("_removed_mask")
             res["d4_d5"][name] = c
-        # distinct passages behind D5 (MedHallu test x pqa_artificial train)
+        # distinct passages behind the MedHallu test x pqa_artificial train case
         test_p = KeyIndex(bc, clin["test"][bc.MEDHALLU], mw).p
         shared = sorted({p for r in clin["train"][bc.MEDHALLU] for p in bc.split_passages(r["context"])
                          if one_passage_keys(bc, p, mw) & test_p})

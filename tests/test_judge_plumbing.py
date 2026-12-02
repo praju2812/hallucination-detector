@@ -1,7 +1,7 @@
 """Phase 8 (RQ3): plumbing for the LLM judge (scripts/score_judge.py, scripts/report_judge.py).
 
 No Ollama call is made: a fake client stands in for the server, and the src/judge.py templates are replaced by
-simple stand-ins, so these tests pass before the template bodies are written.
+simple stand-ins, so these tests check the plumbing on its own.
 
 Run: python -m pytest tests/test_judge_plumbing.py
 """

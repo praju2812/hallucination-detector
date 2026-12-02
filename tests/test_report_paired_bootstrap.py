@@ -1,5 +1,5 @@
 """Plumbing tests for scripts/report_paired_bootstrap.py. The bootstrap itself is stubbed here
-(its spec is tests/test_paired_bootstrap.py), so these pass before the template is written."""
+(its spec is tests/test_paired_bootstrap.py), so these test the plumbing on its own."""
 
 import json
 

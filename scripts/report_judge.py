@@ -4,14 +4,14 @@ Run (after scripts/score_judge.py --pass main, determinism and paper):
     python -m scripts.report_judge
     python -m scripts.report_judge --price-per-hour <USD> --price-source "<what, where, date>"
 
-Same rows (decision, 25 Nov): G, C and G+C (3 seeds each) and NLI are restricted to the judge subset (405 row keys)
+Same rows (so every method is compared on identical rows): G, C and G+C (3 seeds each) and NLI are restricted to the judge subset (405 row keys)
 from their existing per-row predictions; nothing is rescored. The report refuses unless every method covers exactly those keys
 with the same label and group_id. Clinical rows are the CLEAN test rows (taken from test_full by row key, as in RQ1).
 AUROC is the primary cross-method metric; PR-AUC is shown beside each stratum's prevalence. F1: judge from its
 verdict; G and NLI at threshold (a) (tuned on RAGTruth validation, as in RQ1 / Phase 6); C and G+C at their own
 threshold (tuned on pooled PubMedQA + CovidQA clean validation, as in RQ2).
 
-Paired cluster bootstrap (decision, 2 Dec), SECONDARY: Judge - G and Judge - G+C on the 405 rows, AUROC and PR-AUC,
+Paired cluster bootstrap, SECONDARY (added after the main analysis): Judge - G and Judge - G+C on the 405 rows, AUROC and PR-AUC,
 per source, with src.paired_bootstrap and the same B and RNG seed as scripts/report_paired_bootstrap.py. These 16
 intervals are a separate family: results/paired_bootstrap.md and its pre-specified primary cells are unchanged.
 

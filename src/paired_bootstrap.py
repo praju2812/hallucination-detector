@@ -59,7 +59,7 @@ def align_predictions(*pred_lists: list[dict]) -> tuple[np.ndarray, np.ndarray, 
     return labels, groups, probs
 
 
-# ---- the paired bootstrap (TEMPLATE: Prajakta writes the body) ------------------------------------
+# ---- the paired bootstrap ---------------------------------------------------------------------------
 
 def paired_cluster_bootstrap(labels: np.ndarray, groups: np.ndarray,
                              probs_ref: list[np.ndarray], probs_other: list[np.ndarray],

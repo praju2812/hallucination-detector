@@ -1,4 +1,4 @@
-"""Part C (supervisor analysis, 11 Nov): does the RAGTruth Summary word limit N carry label information?
+"""Part C (label-cue check, 11 Nov): does the RAGTruth Summary word limit N carry label information?
 
 The detector input drops N (query = "Summarize the following news"), but the response length is visible to it.
 This script measures, on all RAGTruth Summary rows of data/unified_v2 (train/val/test):

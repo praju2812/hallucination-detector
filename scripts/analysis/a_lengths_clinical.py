@@ -1,4 +1,4 @@
-"""Part A, clinical half (supervisor analysis, 11 Nov): untruncated input lengths of the clinical dataset.
+"""Part A, clinical half (input-length check, 11 Nov): untruncated input lengths of the clinical dataset.
 
 Rows come from build() in scripts/build_clinical.py (pinned to BUILD_CLINICAL_SHA), run in memory with the
 build_clinical.main() defaults (seed 42, val_frac 0.1); nothing is written under data/. Length per row is measured

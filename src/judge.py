@@ -69,7 +69,7 @@ verdict)."""
 # ---- MedHallu sanity pass ------------------------------------------------------------
 # The paper's exact prompt (setting with knowledge, no "not sure" option), rewritten only to use the placeholders
 # above, and the paper's scoring protocol.
-PAPER_PROMPT: str | None = None       # [CHECK] exact text from the MedHallu paper
+PAPER_PROMPT: str | None = None       # None: the MedHallu paper-protocol pass was not run
 PAPER_FORMAT: dict | None = None      # [CHECK] None = free text, as the paper's protocol expects (confirm)
 PAPER_NUM_PREDICT: int = 64           # [CHECK] enough for the paper's expected answer
 PAPER_F1_REF: float | None = None     # [CHECK] reported F1, Qwen2.5-14B, with knowledge
@@ -170,7 +170,7 @@ def parse_judge_output(text: str | None) -> dict:
     return {"verdict": v.strip().lower(), "confidence": int(c), "status": "ok", "error": None}
 
 def judge_score(verdict: str, confidence: int) -> float:
-    """Hallucination score in [0, 1] from the verdict and its confidence (signed confidence, decision 25 Nov).
+    """Hallucination score in [0, 1] from the verdict and its confidence (signed confidence, so the verdict becomes a ranking score for AUROC and PR-AUC).
 
     hallucinated -> confidence / 100; faithful -> 1 - confidence / 100. Returns a plain float.
     Raises ValueError if verdict is not in VERDICTS or confidence is None or outside [0, 100].
@@ -203,7 +203,7 @@ def parse_paper_output(text: str | None) -> dict:
     #     return {"verdict": "faithful", "status": "ok", "error": None}
     # return {"verdict": None, "status": "parse_error", "error": "invalid response"}
 
-    raise NotImplementedError("parse_paper_output is not implemented; check the MedHallu paper's protocol")
+    raise NotImplementedError("parse_paper_output is not implemented: the MedHallu paper-protocol pass was not run")
 
 def judge_metrics(preds: list[dict]) -> dict:
     """Judge metrics for one subset of rows (one source, or one RAGTruth task).

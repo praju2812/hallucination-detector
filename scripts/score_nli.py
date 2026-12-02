@@ -1,6 +1,6 @@
 """Phase 6 (M5): score the zero-shot NLI baseline on RAGTruth and the clinical sets.
 
-Run (hypothesis format: response by default, decision 21 Nov):
+Run (hypothesis format: the response only, by default):
     python -m scripts.score_nli                                    # or: --hypothesis question_response
 Smoke (first 100 rows of each split; never reported):
     python -m scripts.score_nli --limit 100 --out-root results/nli_smoke
@@ -336,7 +336,7 @@ def split_counts(split: dict, prepared: list[dict]) -> dict:
 def parse_args(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--hypothesis", default="response", choices=sorted(HYPOTHESIS_FORMATS),
-                    help="response only (default, decision 21 Nov), or question + response for QA rows")
+                    help="response only (default), or question + response for QA rows")
     ap.add_argument("--model", default=MODEL_ID)
     ap.add_argument("--revision", default=MODEL_REVISION,
                     help="HF revision for tokenizer and model (default: the pinned commit)")

@@ -1,4 +1,4 @@
-"""predictions.jsonl rows (Phase 2 plumbing, decision D3).
+"""predictions.jsonl rows (Phase 2 plumbing; saved so reports can be rebuilt without the model).
 
 One line per val/test row: split, idx, source, task, group_id, label, prob.
 idx = row position in the split file (group_id is not unique for RAGTruth).

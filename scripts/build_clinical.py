@@ -6,7 +6,7 @@
     test_full.jsonl     FULL official test sets (RQ1 reports G on both full and clean test)
     removed_val.jsonl   validation rows removed for overlap, with `removed_by`
     removed_test.jsonl  test rows removed for overlap (test_full = test + removed_test), with `removed_by`
-    handcheck/          D8 hand-check sample, drawn from the FULL test set
+    handcheck/          hand-check sample (25 + 25 per RAGBench subset, to check labels by hand), from the FULL test set
     build_report.json
 
 Sources (revisions pinned in REVISIONS):
@@ -430,7 +430,7 @@ def load_raw() -> dict:
 
 def drop_unlabelled(rows: list[dict], source: str, split: str,
                     expected: dict = EXPECTED_UNLABELLED) -> tuple[list[dict], int]:
-    """D7 guard: drop label-None rows only where the measured count says so; a test row never."""
+    """Guard: drop label-None rows only where the measured count says so; a test row never."""
     n = sum(r["label"] is None for r in rows)
     if split == "test" and n:
         raise ValueError(f"{source}/test: {n} unlabelled row(s); test rows are never dropped")
@@ -448,12 +448,12 @@ def build(raw: dict, general_train: list[dict], seed: int, val_frac: float = 0.1
         splits  = {"train", "val", "test" (clean), "test_full"} -> rows; train is never reduced for overlap
         removed = {"val", "test"} -> rows removed for overlap, each with `removed_by`, in original order
         report  = counts for build_report.json
-    Invariants: test_full == test + removed["test"] as row sets; val + removed["val"] == validation after D7.
+    Invariants: test_full == test + removed["test"] as row sets; val + removed["val"] == validation after dropping unlabelled rows.
     """
     report = {"unlabelled": {}, "removals": [], "flag": {}, "medhallu_shared_passages": [],
               "pqa_artificial_duplicates": []}
 
-    # rows + D7
+    # rows, then drop unlabelled rows
     rb = {}
     for source in RAGBENCH_SOURCES.values():
         rb[source] = {}
@@ -495,7 +495,7 @@ def build(raw: dict, general_train: list[dict], seed: int, val_frac: float = 0.1
                 **{reason: sum(reason in r[REMOVED_BY] for r in rm) for reason in REMOVED_BY_VALUES},
             })
 
-    # passages behind MedHallu test removals (the old D5/D4a check: are they boilerplate?)
+    # passages behind MedHallu test removals (check whether they are boilerplate)
     seen = set()
     for r in removed_test:
         if r["source"] != MEDHALLU:
@@ -605,7 +605,7 @@ def overlap_audit(splits: dict, general_train: list[dict] | None = None, general
 
 
 def shared_passage_relevance(raw: dict, splits: dict) -> dict:
-    """D2(a): passages a RAGBench (full) test row shares with the train of the same subset:
+    """Passages a RAGBench (full) test row shares with the train of the same subset:
     relevant (any of its sentence keys in the row's all_relevant_sentence_keys) or distractor."""
     out = {}
     for source in RAGBENCH_SOURCES.values():
@@ -640,7 +640,7 @@ def shared_passage_relevance(raw: dict, splits: dict) -> dict:
 
 
 def sample_handcheck(test_rows: list[dict], source: str, n_per_class: int = 25, seed: int = 42) -> tuple[list[dict], list[dict]]:
-    """D8: n_per_class hallucinated + n_per_class faithful test rows of one source, sha1-ranked, shuffled.
+    """Hand-check sample: n_per_class hallucinated + n_per_class faithful test rows of one source, sha1-ranked, shuffled.
     Returns (labelling rows without label, key rows: row_id -> label and RAGBench id)."""
     rows = [r for r in test_rows if r["source"] == source]
     rank = lambda r, tag: sha1(f"{seed}:{tag}:{r['_orig_id']}:{r['answer']}")

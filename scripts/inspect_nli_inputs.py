@@ -1,6 +1,6 @@
 """Phase 6 (M5): inspect NLI inputs before deciding the hypothesis format (read-only; prints only).
 
-Open decision: does the question go into the hypothesis for QA rows?
+Question it informed: does the question go into the hypothesis for QA rows? (Chosen: the hypothesis is the response only.)
 This prints what each choice would feed the model, on VALIDATION rows only (labels are never printed):
     per split/source/task: rows, sentences per row, fallback rows, share of QA sentences that start with a
         pronoun or Yes/No (they may not stand alone without the question), the longest sentences;

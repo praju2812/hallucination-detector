@@ -9,7 +9,7 @@ Writes:
     results/nli/<model>.json            M5 summary read by scripts/mvp_check.py: {"test": {source: {...}}}
     results/nli_baseline.md             tables
 
-Thresholds as in RQ1 (decision, 19 Nov), same grid (src.metrics.best_threshold):
+Thresholds as in RQ1, so NLI and G are compared the same way, same grid (src.metrics.best_threshold):
     (a) tuned on RAGTruth validation, applied to every source (zero-shot, primary);
     (b) tuned on each clinical source's own validation rows; CovidQA on pooled RAGBench validation.
 For RAGTruth, (a) and (b) are the same threshold. Clean clinical test is derived from test_full by the RQ1
