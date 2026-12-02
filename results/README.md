@@ -73,3 +73,14 @@ Training run folders (`config_snapshot.json`, `metrics.json`, `predictions.jsonl
 | NLI latency | To come. | `scripts/measure_latency.py --method nli` |
 | G and NLI on the Kaggle T4, with cost | To come. | `scripts/measure_latency.py` (command list from `--print-kaggle`) |
 | Judge latency and cost | To come. | To come |
+
+## 9. Figures
+
+| File or folder | Contents | Produced by |
+|---|---|---|
+| `figures/rq1_transfer_auroc.{pdf,png}` | RQ1: G's AUROC on RAGTruth test and the three clean clinical test sources, mean +/- SD across seeds. | `scripts/make_figures.py` |
+| `figures/rq2_adaptation.{pdf,png}` | RQ2: G, C, G+C per source (clean clinical test, RAGTruth test); AUROC panel and PR-AUC panel with prevalence marked. | `scripts/make_figures.py` |
+| `figures/rq3_frontier.{pdf,png}` | RQ3: AUROC on the judge rows against per-source median latency (log x), clean PubMedQA and RAGTruth; G and NLI on T4 and M2 CPU, C and G+C at G's T4 latency, judge on M2 GPU; cost per 1,000 where priced. | `scripts/make_figures.py` |
+| `figures/manifest.json` | Input files with sha1, git SHA and dirty flag at generation, every plotted value. | `scripts/make_figures.py` |
+
+PNGs are 300 dpi. Every value is read from the files above; `tests/test_make_figures.py` checks that the drawn values equal them.

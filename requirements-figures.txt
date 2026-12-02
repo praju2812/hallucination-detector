@@ -1,0 +1,2 @@
+-r requirements.txt
+matplotlib==3.11.2   # Dissertation figures only (scripts/make_figures.py). Local .venv; Kaggle training does not install this.

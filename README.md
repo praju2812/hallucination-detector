@@ -65,6 +65,16 @@ pip install -r requirements.txt
 python -m src.train --config configs/base.yaml
 ```
 
+Dissertation figures (from the committed results files, written to `results/figures/`):
+
+```bash
+pip install -r requirements-figures.txt
+python -m scripts.make_figures
+```
+
+`requirements-figures.txt` adds matplotlib on top of `requirements.txt`, which stays as the Kaggle training
+runs installed it.
+
 `configs/test_config.yaml` runs a fast overfit sanity check on a tiny slice, used to
 confirm the training loop is wired correctly before committing to a full run.
 
