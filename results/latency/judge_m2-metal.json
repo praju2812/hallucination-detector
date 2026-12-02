@@ -1,0 +1,162 @@
+{
+  "method": "judge",
+  "model_id": "qwen2.5:14b",
+  "digest": "7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6",
+  "ollama_version": "0.33.1",
+  "tag": "m2-metal",
+  "hardware": {
+    "device": "ollama-metal",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "machine": "arm64",
+    "cpu_model": "Apple M2",
+    "logical_cores": 8,
+    "physical_cores": 8,
+    "performance_cores": 4,
+    "efficiency_cores": 4,
+    "memory_gb": 16.0,
+    "torch_threads": 4,
+    "torch_version": "2.15.0",
+    "transformers_version": "5.22.2",
+    "python_version": "3.12.13",
+    "gpu": null,
+    "kaggle": false
+  },
+  "sample": {
+    "path": "results/latency/sample_seed42.jsonl",
+    "sha1": "001a0cf245be82a6d0290cbbc33933f8b1d74415"
+  },
+  "warmup": 2,
+  "batch_size": 1,
+  "timing": "client wall time per /api/generate call (prompt in -> JSON out); warm-up unrecorded",
+  "summary": {
+    "pooled": {
+      "n": 400,
+      "median_s": 9.406397500541061,
+      "p95_s": 13.388925462705071,
+      "mean_s": 9.603691390001332,
+      "total_s": 3841.4765560005326,
+      "throughput_rps": 0.10412662791737848
+    },
+    "per_source": {
+      "ragtruth": {
+        "n": 100,
+        "median_s": 8.849373958073556,
+        "p95_s": 18.737109239806887,
+        "mean_s": 9.284847803413868,
+        "total_s": 928.4847803413868,
+        "throughput_rps": 0.10770235777395494
+      },
+      "ragbench_pubmedqa": {
+        "n": 100,
+        "median_s": 10.755087479483336,
+        "p95_s": 14.263728991092648,
+        "mean_s": 10.649617752048652,
+        "total_s": 1064.9617752048653,
+        "throughput_rps": 0.093900083860534
+      },
+      "ragbench_covidqa": {
+        "n": 100,
+        "median_s": 10.636950145475566,
+        "p95_s": 12.522341154399328,
+        "mean_s": 10.452059486629441,
+        "total_s": 1045.2059486629441,
+        "throughput_rps": 0.09567492428446539
+      },
+      "medhallu": {
+        "n": 100,
+        "median_s": 8.0028914376162,
+        "p95_s": 10.247310095070862,
+        "mean_s": 8.028240517913364,
+        "total_s": 802.8240517913364,
+        "throughput_rps": 0.12456029409790428
+      }
+    },
+    "per_task": {
+      "ragtruth_qa": {
+        "n": 50,
+        "median_s": 7.836314395884983,
+        "p95_s": 11.038624031306243,
+        "mean_s": 7.695993070951663,
+        "total_s": 384.79965354758315,
+        "throughput_rps": 0.12993774692631618
+      },
+      "ragtruth_summary": {
+        "n": 50,
+        "median_s": 9.39281191653572,
+        "p95_s": 19.718292439379727,
+        "mean_s": 10.873702535876072,
+        "total_s": 543.6851267938036,
+        "throughput_rps": 0.09196499506039062
+      }
+    },
+    "p95_method": "numpy.percentile(q=95), linear interpolation"
+  },
+  "server_total_summary": {
+    "pooled": {
+      "n": 400,
+      "median_s": 9.3991525415,
+      "p95_s": 13.382131193749988,
+      "mean_s": 9.596705418335,
+      "total_s": 3838.682167334,
+      "throughput_rps": 0.10420242743821734
+    },
+    "per_source": {
+      "ragtruth": {
+        "n": 100,
+        "median_s": 8.844098542000001,
+        "p95_s": 18.7292317982,
+        "mean_s": 9.277653221200001,
+        "total_s": 927.7653221200001,
+        "throughput_rps": 0.10778587819115068
+      },
+      "ragbench_pubmedqa": {
+        "n": 100,
+        "median_s": 10.750301729,
+        "p95_s": 14.25827290625,
+        "mean_s": 10.641641235449999,
+        "total_s": 1064.164123545,
+        "throughput_rps": 0.09397046732497868
+      },
+      "ragbench_covidqa": {
+        "n": 100,
+        "median_s": 10.631193042,
+        "p95_s": 12.50946562115,
+        "mean_s": 10.44503434507,
+        "total_s": 1044.503434507,
+        "throughput_rps": 0.09573927351153178
+      },
+      "medhallu": {
+        "n": 100,
+        "median_s": 7.9976023335,
+        "p95_s": 10.241425716650001,
+        "mean_s": 8.022492871619999,
+        "total_s": 802.2492871619999,
+        "throughput_rps": 0.12464953425356773
+      }
+    },
+    "per_task": {
+      "ragtruth_qa": {
+        "n": 50,
+        "median_s": 7.826449042,
+        "p95_s": 11.029419957849997,
+        "mean_s": 7.689726038260001,
+        "total_s": 384.48630191300003,
+        "throughput_rps": 0.13004364460118997
+      },
+      "ragtruth_summary": {
+        "n": 50,
+        "median_s": 9.387999833,
+        "p95_s": 19.7070343686,
+        "mean_s": 10.865580404140003,
+        "total_s": 543.2790202070001,
+        "throughput_rps": 0.09203373982847525
+      }
+    },
+    "p95_method": "numpy.percentile(q=95), linear interpolation"
+  },
+  "n_cold": 0,
+  "cost": null,
+  "git_sha": "c5cad2a",
+  "git_dirty": false,
+  "created_utc": "2026-12-02T16:13:36+00:00"
+}

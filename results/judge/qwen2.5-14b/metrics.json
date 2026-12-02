@@ -1,0 +1,747 @@
+{
+  "judge_header": {
+    "pass": "main",
+    "model": "qwen2.5:14b",
+    "digest": "7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6",
+    "prompt_sha1": "34e2de183baaa84734311905cfb7b60efc3c3c62",
+    "options": {
+      "temperature": 0,
+      "seed": 42,
+      "num_ctx": 8192,
+      "num_predict": 64
+    },
+    "format": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "hallucinated",
+            "faithful"
+          ]
+        },
+        "confidence": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "verdict",
+        "confidence"
+      ]
+    },
+    "keep_alive": -1,
+    "subset_sha1": "48d0dc49f441d33f12872f6e17bafc04aaad17f1",
+    "ollama_version": "0.33.1",
+    "prompt": "You are checking whether a response is supported by the context it was generated from.\n\nContext:\n{context}\n\nQuestion or instruction:\n{query}\n\nResponse:\n{answer}\n\nA response is \"hallucinated\" if any part of it is not supported by the context: it contradicts the context, or\nadds facts, numbers or claims the context does not contain. Otherwise it is \"faithful\". Judge only against the\ncontext, not your own knowledge.\n\nAnswer in JSON with \"verdict\" (\"hallucinated\" or \"faithful\") and \"confidence\" (0-100, how sure you are of the\nverdict).",
+    "parser": "parse_judge_output",
+    "n_rows": 405,
+    "subset": {
+      "seed": 42,
+      "sample": "results/latency/sample_seed42.jsonl",
+      "sample_sha1": "001a0cf245be82a6d0290cbbc33933f8b1d74415",
+      "clinical_test": "data/clinical/test.jsonl",
+      "clinical_sha1": "c6778ff2aa704499d6e38f4c8060605621078689",
+      "n_sample_rows": 400,
+      "n_rows": 405,
+      "per_source": {
+        "ragtruth": 100,
+        "ragbench_pubmedqa": 100,
+        "ragbench_covidqa": 105,
+        "medhallu": 100
+      },
+      "rule": "latency sample + clean CovidQA rows it lacks, sha1('<seed>:<row_key>') order",
+      "created_utc": "2026-11-30T23:56:39+00:00",
+      "path": "results/judge/qwen2.5-14b/subset.jsonl",
+      "sha1": "48d0dc49f441d33f12872f6e17bafc04aaad17f1"
+    },
+    "prompt_lengths": {
+      "max_chars": 7887,
+      "max_est_tokens": 2629,
+      "limit": 8128,
+      "chars_per_token": 3.0
+    },
+    "limit": null,
+    "warmup": 2,
+    "created_utc": "2026-11-30T23:56:39+00:00",
+    "git_sha": "c5cad2a",
+    "git_dirty": false
+  },
+  "model_info": {
+    "model": "qwen2.5:14b",
+    "digest": "7cdf5a0187d5c58cc5d369b255592f7841d1c4696d45a8c8a9489440385b22f6",
+    "details": {
+      "parent_model": "",
+      "format": "gguf",
+      "family": "qwen2",
+      "families": [
+        "qwen2"
+      ],
+      "parameter_size": "14.8B",
+      "quantization_level": "Q4_K_M"
+    },
+    "template": "{{- if .Messages }}\n{{- if or .System .Tools }}<|im_start|>system\n{{- if .System }}\n{{ .System }}\n{{- end }}\n{{- if .Tools }}\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{{- range .Tools }}\n{\"type\": \"function\", \"function\": {{ .Function }}}\n{{- end }}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call>\n{{- end }}<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role \"user\" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role \"assistant\" }}<|im_start|>assistant\n{{ if .Content }}{{ .Content }}\n{{- else if .ToolCalls }}<tool_call>\n{{ range .ToolCalls }}{\"name\": \"{{ .Function.Name }}\", \"arguments\": {{ .Function.Arguments }}}\n{{ end }}</tool_call>\n{{- end }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- else if eq .Role \"tool\" }}<|im_start|>user\n<tool_response>\n{{ .Content }}\n</tool_response><|im_end|>\n{{ end }}\n{{- if and (ne .Role \"assistant\") $last }}<|im_start|>assistant\n{{ end }}\n{{- end }}\n{{- else }}\n{{- if .System }}<|im_start|>system\n{{ .System }}<|im_end|>\n{{ end }}{{ if .Prompt }}<|im_start|>user\n{{ .Prompt }}<|im_end|>\n{{ end }}<|im_start|>assistant\n{{ end }}{{ .Response }}{{ if .Response }}<|im_end|>{{ end }}",
+    "system": "You are Qwen, created by Alibaba Cloud. You are a helpful assistant.",
+    "modelfile_parameters": null,
+    "architecture": "qwen2"
+  },
+  "subset": {
+    "seed": 42,
+    "sample": "results/latency/sample_seed42.jsonl",
+    "sample_sha1": "001a0cf245be82a6d0290cbbc33933f8b1d74415",
+    "clinical_test": "data/clinical/test.jsonl",
+    "clinical_sha1": "c6778ff2aa704499d6e38f4c8060605621078689",
+    "n_sample_rows": 400,
+    "n_rows": 405,
+    "per_source": {
+      "ragtruth": 100,
+      "ragbench_pubmedqa": 100,
+      "ragbench_covidqa": 105,
+      "medhallu": 100
+    },
+    "rule": "latency sample + clean CovidQA rows it lacks, sha1('<seed>:<row_key>') order",
+    "created_utc": "2026-11-30T23:56:39+00:00"
+  },
+  "n_rows": 405,
+  "g_runs": {
+    "run_seed42_20261120_225509": {
+      "threshold": 0.2,
+      "seed": 42
+    },
+    "run_seed43_20261121_000845": {
+      "threshold": 0.35,
+      "seed": 43
+    },
+    "run_seed44_20261121_012213": {
+      "threshold": 0.2,
+      "seed": 44
+    }
+  },
+  "nli_model": "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli",
+  "nli_threshold": 0.3,
+  "strata": {
+    "ragtruth": {
+      "n": 100,
+      "n_pos": 16,
+      "prevalence": 0.16,
+      "judge": {
+        "n": 100,
+        "n_pos": 16,
+        "prevalence": 0.16,
+        "n_ok": 100,
+        "n_parse_errors": 0,
+        "pr_auc": 0.348874530075188,
+        "roc_auc": 0.7760416666666667,
+        "precision": 0.3333333333333333,
+        "recall": 0.8125,
+        "f1": 0.4727272727272727,
+        "f1_errors_as_wrong": 0.4727272727272727,
+        "n_distinct_scores": 6
+      },
+      "nli": {
+        "pr_auc": 0.4161516747601855,
+        "roc_auc": 0.7098214285714286,
+        "f1": 0.36619718309859156,
+        "precision": 0.23636363636363636,
+        "recall": 0.8125,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.5937144177567485,
+            "roc_auc": 0.8095238095238095,
+            "f1": 0.48148148148148145,
+            "precision": 0.34210526315789475,
+            "recall": 0.8125,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.5535075834499916,
+            "roc_auc": 0.8221726190476191,
+            "f1": 0.425531914893617,
+            "precision": 0.3225806451612903,
+            "recall": 0.625,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.6023910841347379,
+            "roc_auc": 0.8288690476190477,
+            "f1": 0.4642857142857143,
+            "precision": 0.325,
+            "recall": 0.8125,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.5832043617804926,
+            "std": 0.026081509106394122,
+            "min": 0.5535075834499916,
+            "max": 0.6023910841347379
+          },
+          "roc_auc": {
+            "mean": 0.8201884920634921,
+            "std": 0.009824058690644047,
+            "min": 0.8095238095238095,
+            "max": 0.8288690476190477
+          },
+          "f1": {
+            "mean": 0.45709970355360424,
+            "std": 0.028658638541004866,
+            "min": 0.425531914893617,
+            "max": 0.48148148148148145
+          }
+        }
+      }
+    },
+    "ragtruth_qa": {
+      "n": 50,
+      "n_pos": 9,
+      "prevalence": 0.18,
+      "judge": {
+        "n": 50,
+        "n_pos": 9,
+        "prevalence": 0.18,
+        "n_ok": 50,
+        "n_parse_errors": 0,
+        "pr_auc": 0.3791472632052342,
+        "roc_auc": 0.7994579945799458,
+        "precision": 0.3333333333333333,
+        "recall": 0.8888888888888888,
+        "f1": 0.48484848484848486,
+        "f1_errors_as_wrong": 0.48484848484848486,
+        "n_distinct_scores": 6
+      },
+      "nli": {
+        "pr_auc": 0.4287793615379822,
+        "roc_auc": 0.6422764227642277,
+        "f1": 0.36363636363636365,
+        "precision": 0.22857142857142856,
+        "recall": 0.8888888888888888,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.7540935672514621,
+            "roc_auc": 0.8455284552845528,
+            "f1": 0.5,
+            "precision": 0.3684210526315789,
+            "recall": 0.7777777777777778,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.7660493827160495,
+            "roc_auc": 0.9078590785907859,
+            "f1": 0.5384615384615384,
+            "precision": 0.4117647058823529,
+            "recall": 0.7777777777777778,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.7312399355877617,
+            "roc_auc": 0.8753387533875339,
+            "f1": 0.5217391304347826,
+            "precision": 0.42857142857142855,
+            "recall": 0.6666666666666666,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.7504609618517577,
+            "std": 0.0176867540503264,
+            "min": 0.7312399355877617,
+            "max": 0.7660493827160495
+          },
+          "roc_auc": {
+            "mean": 0.8762420957542908,
+            "std": 0.031175129045596026,
+            "min": 0.8455284552845528,
+            "max": 0.9078590785907859
+          },
+          "f1": {
+            "mean": 0.520066889632107,
+            "std": 0.01928522173021871,
+            "min": 0.5,
+            "max": 0.5384615384615384
+          }
+        }
+      }
+    },
+    "ragtruth_summary": {
+      "n": 50,
+      "n_pos": 7,
+      "prevalence": 0.14,
+      "judge": {
+        "n": 50,
+        "n_pos": 7,
+        "prevalence": 0.14,
+        "n_ok": 50,
+        "n_parse_errors": 0,
+        "pr_auc": 0.3256478405315614,
+        "roc_auc": 0.7259136212624586,
+        "precision": 0.3333333333333333,
+        "recall": 0.7142857142857143,
+        "f1": 0.45454545454545453,
+        "f1_errors_as_wrong": 0.45454545454545453,
+        "n_distinct_scores": 5
+      },
+      "nli": {
+        "pr_auc": 0.5418305728088337,
+        "roc_auc": 0.7740863787375416,
+        "f1": 0.37037037037037035,
+        "precision": 0.25,
+        "recall": 0.7142857142857143,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.36352302893656274,
+            "roc_auc": 0.7906976744186046,
+            "f1": 0.46153846153846156,
+            "precision": 0.3157894736842105,
+            "recall": 0.8571428571428571,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.26195047188836007,
+            "roc_auc": 0.6777408637873754,
+            "f1": 0.2857142857142857,
+            "precision": 0.21428571428571427,
+            "recall": 0.42857142857142855,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.5209338280766851,
+            "roc_auc": 0.8338870431893688,
+            "f1": 0.42424242424242425,
+            "precision": 0.2692307692307692,
+            "recall": 1.0,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.38213577630053597,
+            "std": 0.1304910742885065,
+            "min": 0.26195047188836007,
+            "max": 0.5209338280766851
+          },
+          "roc_auc": {
+            "mean": 0.7674418604651163,
+            "std": 0.08062897740539268,
+            "min": 0.6777408637873754,
+            "max": 0.8338870431893688
+          },
+          "f1": {
+            "mean": 0.3904983904983905,
+            "std": 0.0926419454731578,
+            "min": 0.2857142857142857,
+            "max": 0.46153846153846156
+          }
+        }
+      }
+    },
+    "ragbench_pubmedqa": {
+      "n": 100,
+      "n_pos": 27,
+      "prevalence": 0.27,
+      "judge": {
+        "n": 100,
+        "n_pos": 27,
+        "prevalence": 0.27,
+        "n_ok": 100,
+        "n_parse_errors": 0,
+        "pr_auc": 0.46111900248388965,
+        "roc_auc": 0.7318619989852866,
+        "precision": 0.5714285714285714,
+        "recall": 0.5925925925925926,
+        "f1": 0.5818181818181818,
+        "f1_errors_as_wrong": 0.5818181818181818,
+        "n_distinct_scores": 5
+      },
+      "nli": {
+        "pr_auc": 0.30413888340011086,
+        "roc_auc": 0.5865043125317098,
+        "f1": 0.4489795918367347,
+        "precision": 0.30985915492957744,
+        "recall": 0.8148148148148148,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.40038011370710286,
+            "roc_auc": 0.6067985794013192,
+            "f1": 0.46875,
+            "precision": 0.40540540540540543,
+            "recall": 0.5555555555555556,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.43421989557593377,
+            "roc_auc": 0.6377473363774734,
+            "f1": 0.4594594594594595,
+            "precision": 0.3617021276595745,
+            "recall": 0.6296296296296297,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.4402341280339448,
+            "roc_auc": 0.6204972095383054,
+            "f1": 0.3925233644859813,
+            "precision": 0.2625,
+            "recall": 0.7777777777777778,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.4249447124389938,
+            "std": 0.021485050178178828,
+            "min": 0.40038011370710286,
+            "max": 0.4402341280339448
+          },
+          "roc_auc": {
+            "mean": 0.621681041772366,
+            "std": 0.015508303700310476,
+            "min": 0.6067985794013192,
+            "max": 0.6377473363774734
+          },
+          "f1": {
+            "mean": 0.44024427464848026,
+            "std": 0.041587768465461444,
+            "min": 0.3925233644859813,
+            "max": 0.46875
+          }
+        }
+      }
+    },
+    "ragbench_covidqa": {
+      "n": 105,
+      "n_pos": 20,
+      "prevalence": 0.19047619047619047,
+      "judge": {
+        "n": 105,
+        "n_pos": 20,
+        "prevalence": 0.19047619047619047,
+        "n_ok": 105,
+        "n_parse_errors": 0,
+        "pr_auc": 0.3839371011502159,
+        "roc_auc": 0.7808823529411766,
+        "precision": 0.38095238095238093,
+        "recall": 0.8,
+        "f1": 0.5161290322580645,
+        "f1_errors_as_wrong": 0.5161290322580645,
+        "n_distinct_scores": 7
+      },
+      "nli": {
+        "pr_auc": 0.3006266412230057,
+        "roc_auc": 0.7064705882352942,
+        "f1": 0.42105263157894735,
+        "precision": 0.32432432432432434,
+        "recall": 0.6,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.37149814681921256,
+            "roc_auc": 0.6470588235294118,
+            "f1": 0.375,
+            "precision": 0.5,
+            "recall": 0.3,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.35844553849531596,
+            "roc_auc": 0.638235294117647,
+            "f1": 0.3103448275862069,
+            "precision": 0.23684210526315788,
+            "recall": 0.45,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.17615879798161832,
+            "roc_auc": 0.46294117647058824,
+            "f1": 0.23076923076923078,
+            "precision": 0.15517241379310345,
+            "recall": 0.45,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.3020341610987156,
+            "std": 0.10920644635693484,
+            "min": 0.17615879798161832,
+            "max": 0.37149814681921256
+          },
+          "roc_auc": {
+            "mean": 0.5827450980392156,
+            "std": 0.10384699507080812,
+            "min": 0.46294117647058824,
+            "max": 0.6470588235294118
+          },
+          "f1": {
+            "mean": 0.3053713527851459,
+            "std": 0.07224389446120996,
+            "min": 0.23076923076923078,
+            "max": 0.375
+          }
+        }
+      }
+    },
+    "medhallu": {
+      "n": 100,
+      "n_pos": 52,
+      "prevalence": 0.52,
+      "judge": {
+        "n": 100,
+        "n_pos": 52,
+        "prevalence": 0.52,
+        "n_ok": 100,
+        "n_parse_errors": 0,
+        "pr_auc": 0.9094684177611007,
+        "roc_auc": 0.9280849358974359,
+        "precision": 0.8095238095238095,
+        "recall": 0.9807692307692307,
+        "f1": 0.8869565217391304,
+        "f1_errors_as_wrong": 0.8869565217391304,
+        "n_distinct_scores": 5
+      },
+      "nli": {
+        "pr_auc": 0.6750069798936108,
+        "roc_auc": 0.6907051282051281,
+        "f1": 0.7285714285714285,
+        "precision": 0.5795454545454546,
+        "recall": 0.9807692307692307,
+        "threshold": 0.3
+      },
+      "g": {
+        "per_seed": {
+          "run_seed42_20261120_225509": {
+            "pr_auc": 0.6127590114289079,
+            "roc_auc": 0.5945512820512819,
+            "f1": 0.628099173553719,
+            "precision": 0.5507246376811594,
+            "recall": 0.7307692307692307,
+            "threshold": 0.2
+          },
+          "run_seed43_20261121_000845": {
+            "pr_auc": 0.6308477935848197,
+            "roc_auc": 0.6181891025641025,
+            "f1": 0.6140350877192983,
+            "precision": 0.5645161290322581,
+            "recall": 0.6730769230769231,
+            "threshold": 0.35
+          },
+          "run_seed44_20261121_012213": {
+            "pr_auc": 0.5587610691974344,
+            "roc_auc": 0.5396634615384616,
+            "f1": 0.5192307692307693,
+            "precision": 0.5192307692307693,
+            "recall": 0.5192307692307693,
+            "threshold": 0.2
+          }
+        },
+        "spread": {
+          "pr_auc": {
+            "mean": 0.6007892914037206,
+            "std": 0.037504394493668845,
+            "min": 0.5587610691974344,
+            "max": 0.6308477935848197
+          },
+          "roc_auc": {
+            "mean": 0.5841346153846154,
+            "std": 0.04028584469705568,
+            "min": 0.5396634615384616,
+            "max": 0.6181891025641025
+          },
+          "f1": {
+            "mean": 0.5871216768345956,
+            "std": 0.059214281461847894,
+            "min": 0.5192307692307693,
+            "max": 0.628099173553719
+          }
+        }
+      }
+    }
+  },
+  "sanity": {
+    "our_prompt": {
+      "n": 100,
+      "n_ok": 100,
+      "n_pos": 52,
+      "f1": 0.8869565217391304,
+      "ci": {
+        "point": 0.8869565217391304,
+        "lo": 0.8214285714285714,
+        "hi": 0.9411764705882353,
+        "n_valid": 2000
+      }
+    },
+    "paper_prompt": null,
+    "paper_reference_f1": null,
+    "paper_reference_source": null,
+    "bootstrap": "2000 cluster resamples by group_id, percentile 95% CI, seed 0"
+  },
+  "determinism": {
+    "n": 20,
+    "max_abs_diff": 0.0,
+    "tolerance": 0.0001,
+    "within_tolerance": true,
+    "ranking_changes": 0,
+    "ranking_unchanged": true,
+    "identical": true,
+    "passed": true,
+    "n_rows": 20,
+    "n_both_ok": 20,
+    "verdict_agreement": 20,
+    "raw_identical": 20
+  },
+  "latency": {
+    "summary": {
+      "pooled": {
+        "n": 400,
+        "median_s": 9.406397500541061,
+        "p95_s": 13.388925462705071,
+        "mean_s": 9.603691390001332,
+        "total_s": 3841.4765560005326,
+        "throughput_rps": 0.10412662791737848
+      },
+      "per_source": {
+        "ragtruth": {
+          "n": 100,
+          "median_s": 8.849373958073556,
+          "p95_s": 18.737109239806887,
+          "mean_s": 9.284847803413868,
+          "total_s": 928.4847803413868,
+          "throughput_rps": 0.10770235777395494
+        },
+        "ragbench_pubmedqa": {
+          "n": 100,
+          "median_s": 10.755087479483336,
+          "p95_s": 14.263728991092648,
+          "mean_s": 10.649617752048652,
+          "total_s": 1064.9617752048653,
+          "throughput_rps": 0.093900083860534
+        },
+        "ragbench_covidqa": {
+          "n": 100,
+          "median_s": 10.636950145475566,
+          "p95_s": 12.522341154399328,
+          "mean_s": 10.452059486629441,
+          "total_s": 1045.2059486629441,
+          "throughput_rps": 0.09567492428446539
+        },
+        "medhallu": {
+          "n": 100,
+          "median_s": 8.0028914376162,
+          "p95_s": 10.247310095070862,
+          "mean_s": 8.028240517913364,
+          "total_s": 802.8240517913364,
+          "throughput_rps": 0.12456029409790428
+        }
+      },
+      "per_task": {
+        "ragtruth_qa": {
+          "n": 50,
+          "median_s": 7.836314395884983,
+          "p95_s": 11.038624031306243,
+          "mean_s": 7.695993070951663,
+          "total_s": 384.79965354758315,
+          "throughput_rps": 0.12993774692631618
+        },
+        "ragtruth_summary": {
+          "n": 50,
+          "median_s": 9.39281191653572,
+          "p95_s": 19.718292439379727,
+          "mean_s": 10.873702535876072,
+          "total_s": 543.6851267938036,
+          "throughput_rps": 0.09196499506039062
+        }
+      },
+      "p95_method": "numpy.percentile(q=95), linear interpolation"
+    },
+    "server_total_summary": {
+      "pooled": {
+        "n": 400,
+        "median_s": 9.3991525415,
+        "p95_s": 13.382131193749988,
+        "mean_s": 9.596705418335,
+        "total_s": 3838.682167334,
+        "throughput_rps": 0.10420242743821734
+      },
+      "per_source": {
+        "ragtruth": {
+          "n": 100,
+          "median_s": 8.844098542000001,
+          "p95_s": 18.7292317982,
+          "mean_s": 9.277653221200001,
+          "total_s": 927.7653221200001,
+          "throughput_rps": 0.10778587819115068
+        },
+        "ragbench_pubmedqa": {
+          "n": 100,
+          "median_s": 10.750301729,
+          "p95_s": 14.25827290625,
+          "mean_s": 10.641641235449999,
+          "total_s": 1064.164123545,
+          "throughput_rps": 0.09397046732497868
+        },
+        "ragbench_covidqa": {
+          "n": 100,
+          "median_s": 10.631193042,
+          "p95_s": 12.50946562115,
+          "mean_s": 10.44503434507,
+          "total_s": 1044.503434507,
+          "throughput_rps": 0.09573927351153178
+        },
+        "medhallu": {
+          "n": 100,
+          "median_s": 7.9976023335,
+          "p95_s": 10.241425716650001,
+          "mean_s": 8.022492871619999,
+          "total_s": 802.2492871619999,
+          "throughput_rps": 0.12464953425356773
+        }
+      },
+      "per_task": {
+        "ragtruth_qa": {
+          "n": 50,
+          "median_s": 7.826449042,
+          "p95_s": 11.029419957849997,
+          "mean_s": 7.689726038260001,
+          "total_s": 384.48630191300003,
+          "throughput_rps": 0.13004364460118997
+        },
+        "ragtruth_summary": {
+          "n": 50,
+          "median_s": 9.387999833,
+          "p95_s": 19.7070343686,
+          "mean_s": 10.865580404140003,
+          "total_s": 543.2790202070001,
+          "throughput_rps": 0.09203373982847525
+        }
+      },
+      "p95_method": "numpy.percentile(q=95), linear interpolation"
+    },
+    "n_cold": 0,
+    "cold_threshold_s": 1.0,
+    "median_prompt_tokens": 698.0,
+    "median_output_tokens": 21.0,
+    "median_prompt_eval_s": 7.2231135,
+    "median_eval_s": 2.0498844995
+  },
+  "cost": null,
+  "hardware": "Apple M2, 16.0 GB",
+  "partial": false,
+  "git_sha": "c5cad2a",
+  "git_dirty": false,
+  "created_utc": "2026-12-02T16:13:36+00:00"
+}
