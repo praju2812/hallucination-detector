@@ -1,5 +1,5 @@
 {
-  "git_sha": "fad0777",
+  "git_sha": "e0a458d",
   "git_dirty": false,
   "command": "python -m scripts.make_figures ",
   "sd": "sample SD (n - 1) across seeds, src.rq1.spread",
@@ -422,8 +422,10 @@
             "auroc": 0.621681041772366,
             "auroc_sd": 0.015508303700310476,
             "median_latency_s": 0.057260034999984555,
+            "x_offset_factor": 0.8695652173913044,
+            "plot_x": 0.04979133478259527,
             "cost_per_1000": 0.010438674937749656,
-            "label": "G (T4 GPU, $0.0104/1k)"
+            "label": "G (T4 GPU)"
           },
           {
             "method": "C",
@@ -433,8 +435,10 @@
             "auroc": 0.699983088110942,
             "auroc_sd": 0.06310899763885464,
             "median_latency_s": 0.057260034999984555,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.057260034999984555,
             "cost_per_1000": 0.010438674937749656,
-            "label": "C (T4 GPU, $0.0104/1k)"
+            "label": "C (T4 GPU)"
           },
           {
             "method": "G+C",
@@ -444,8 +448,10 @@
             "auroc": 0.7246744461356333,
             "auroc_sd": 0.021250513720748366,
             "median_latency_s": 0.057260034999984555,
+            "x_offset_factor": 1.15,
+            "plot_x": 0.06584904024998223,
             "cost_per_1000": 0.010438674937749656,
-            "label": "G+C (T4 GPU, $0.0104/1k)"
+            "label": "G+C (T4 GPU)"
           },
           {
             "method": "NLI",
@@ -455,8 +461,10 @@
             "auroc": 0.5865043125317098,
             "auroc_sd": null,
             "median_latency_s": 0.8069343370000297,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.8069343370000297,
             "cost_per_1000": 0.16070855248566698,
-            "label": "NLI (T4 GPU, $0.161/1k)"
+            "label": "NLI (T4 GPU)"
           },
           {
             "method": "G",
@@ -466,6 +474,8 @@
             "auroc": 0.621681041772366,
             "auroc_sd": 0.015508303700310476,
             "median_latency_s": 0.23572391655761749,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.23572391655761749,
             "cost_per_1000": null,
             "label": "G (M2 CPU)"
           },
@@ -477,6 +487,8 @@
             "auroc": 0.5865043125317098,
             "auroc_sd": null,
             "median_latency_s": 2.7693394164089113,
+            "x_offset_factor": 1.0,
+            "plot_x": 2.7693394164089113,
             "cost_per_1000": null,
             "label": "NLI (M2 CPU)"
           },
@@ -488,10 +500,18 @@
             "auroc": 0.7318619989852866,
             "auroc_sd": null,
             "median_latency_s": 10.755087479483336,
+            "x_offset_factor": 1.0,
+            "plot_x": 10.755087479483336,
             "cost_per_1000": null,
             "label": "Judge (M2 GPU)"
           }
-        ]
+        ],
+        "judge_vs_gc_auroc_ci": {
+          "comparison": "Judge - G+C",
+          "lo": -0.10960602004933595,
+          "hi": 0.1264898991069497,
+          "half_width": 0.11804795957814282
+        }
       },
       "ragtruth": {
         "n": 100,
@@ -506,8 +526,10 @@
             "auroc": 0.8201884920634921,
             "auroc_sd": 0.009824058690644047,
             "median_latency_s": 0.05141244200001438,
+            "x_offset_factor": 0.8695652173913044,
+            "plot_x": 0.04470647130436033,
             "cost_per_1000": 0.009244649728332619,
-            "label": "G (T4 GPU, $0.00924/1k)"
+            "label": "G (T4 GPU)"
           },
           {
             "method": "C",
@@ -517,8 +539,10 @@
             "auroc": 0.42584325396825395,
             "auroc_sd": 0.12660694113274132,
             "median_latency_s": 0.05141244200001438,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.05141244200001438,
             "cost_per_1000": 0.009244649728332619,
-            "label": "C (T4 GPU, $0.00924/1k)"
+            "label": "C (T4 GPU)"
           },
           {
             "method": "G+C",
@@ -528,8 +552,10 @@
             "auroc": 0.8107638888888888,
             "auroc_sd": 0.02051647505717616,
             "median_latency_s": 0.05141244200001438,
+            "x_offset_factor": 1.15,
+            "plot_x": 0.05912430830001653,
             "cost_per_1000": 0.009244649728332619,
-            "label": "G+C (T4 GPU, $0.00924/1k)"
+            "label": "G+C (T4 GPU)"
           },
           {
             "method": "NLI",
@@ -539,8 +565,10 @@
             "auroc": 0.7098214285714286,
             "auroc_sd": null,
             "median_latency_s": 0.5977254159999745,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.5977254159999745,
             "cost_per_1000": 0.18230590531208188,
-            "label": "NLI (T4 GPU, $0.182/1k)"
+            "label": "NLI (T4 GPU)"
           },
           {
             "method": "G",
@@ -550,6 +578,8 @@
             "auroc": 0.8201884920634921,
             "auroc_sd": 0.009824058690644047,
             "median_latency_s": 0.19092150044161826,
+            "x_offset_factor": 1.0,
+            "plot_x": 0.19092150044161826,
             "cost_per_1000": null,
             "label": "G (M2 CPU)"
           },
@@ -561,6 +591,8 @@
             "auroc": 0.7098214285714286,
             "auroc_sd": null,
             "median_latency_s": 2.2194083750946447,
+            "x_offset_factor": 1.0,
+            "plot_x": 2.2194083750946447,
             "cost_per_1000": null,
             "label": "NLI (M2 CPU)"
           },
@@ -572,10 +604,18 @@
             "auroc": 0.7760416666666667,
             "auroc_sd": null,
             "median_latency_s": 8.849373958073556,
+            "x_offset_factor": 1.0,
+            "plot_x": 8.849373958073556,
             "cost_per_1000": null,
             "label": "Judge (M2 GPU)"
           }
-        ]
+        ],
+        "judge_vs_gc_auroc_ci": {
+          "comparison": "Judge - G+C",
+          "lo": -0.20284080486127049,
+          "hi": 0.1262123671303306,
+          "half_width": 0.16452658599580056
+        }
       }
     }
   }
