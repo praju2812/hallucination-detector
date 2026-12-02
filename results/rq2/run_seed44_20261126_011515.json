@@ -1,0 +1,84 @@
+{
+  "seed": 44,
+  "experiment": "G+C",
+  "run": "run_seed44_20261126_011515",
+  "test": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.5391958176640683,
+      "roc_auc": 0.7457002457002457,
+      "f1": 0.5403899721448467,
+      "threshold": 0.1,
+      "prevalence": 0.2835249042145594,
+      "n": 522,
+      "n_pos": 148
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.3166457843558779,
+      "roc_auc": 0.5505882352941177,
+      "f1": 0.23529411764705882,
+      "threshold": 0.1,
+      "prevalence": 0.19047619047619047,
+      "n": 105,
+      "n_pos": 20
+    },
+    "medhallu": {
+      "pr_auc": 0.9919210495315042,
+      "roc_auc": 0.9902875848821795,
+      "f1": 0.9568666336142786,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 1998,
+      "n_pos": 999
+    }
+  },
+  "test_full": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.5025634034432762,
+      "roc_auc": 0.7176811594202899,
+      "f1": 0.5411255411255411,
+      "threshold": 0.1,
+      "prevalence": 0.29591836734693877,
+      "n": 2450,
+      "n_pos": 725
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.28063945122826917,
+      "roc_auc": 0.608447912795739,
+      "f1": 0.3055555555555556,
+      "threshold": 0.1,
+      "prevalence": 0.15853658536585366,
+      "n": 246,
+      "n_pos": 39
+    },
+    "medhallu": {
+      "pr_auc": 0.9919182396087581,
+      "roc_auc": 0.990284,
+      "f1": 0.9569093610698366,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "general": {
+    "ragtruth": {
+      "pr_auc": 0.5071496775935747,
+      "roc_auc": 0.7868832073219261,
+      "f1": 0.4588144726712856,
+      "threshold": 0.1,
+      "prevalence": 0.20222222222222222,
+      "n": 1800,
+      "n_pos": 364
+    },
+    "halueval": {
+      "pr_auc": 0.9992131808258808,
+      "roc_auc": 0.998917,
+      "f1": 0.993,
+      "threshold": 0.1,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "details": "results/rq2/run_seed44_20261126_011515/metrics.json"
+}

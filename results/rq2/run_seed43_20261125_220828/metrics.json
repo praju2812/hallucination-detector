@@ -1,0 +1,631 @@
+{
+  "run": "run_seed43_20261125_220828",
+  "experiment": "G+C",
+  "seed": 43,
+  "truncation": "fit_first",
+  "git_sha": "525c33c",
+  "git_dirty": false,
+  "device_name": "Tesla T4",
+  "resolved": {
+    "n_train_rows": 62122,
+    "steps_per_epoch": 7766,
+    "epochs": 2,
+    "total_steps": 15532,
+    "warmup_ratio": 0.06,
+    "warmup_steps": 931,
+    "warmup_rule": "int(warmup_ratio * steps_per_epoch * epochs): scales with the training-set size",
+    "pos_weight": 2.3,
+    "pos_weight_rule": "fixed value from the config (train.pos_weight), not recomputed from the data"
+  },
+  "thresholds": {
+    "own": {
+      "threshold": 0.15,
+      "tuned_on": [
+        "ragbench_pubmedqa",
+        "ragbench_covidqa"
+      ]
+    },
+    "ragtruth_val": 0.35,
+    "clinical_val": {
+      "medhallu": {
+        "threshold": 0.44999999999999996,
+        "tuned_on": [
+          "medhallu"
+        ],
+        "n": 1738,
+        "n_pos": 869
+      },
+      "ragbench_covidqa": {
+        "threshold": 0.15,
+        "tuned_on": [
+          "ragbench_covidqa",
+          "ragbench_pubmedqa"
+        ],
+        "n": 614,
+        "n_pos": 162
+      },
+      "ragbench_pubmedqa": {
+        "threshold": 0.1,
+        "tuned_on": [
+          "ragbench_pubmedqa"
+        ],
+        "n": 526,
+        "n_pos": 145
+      }
+    }
+  },
+  "training_data": {
+    "files": [
+      "data/unified_v2/train.jsonl",
+      "data/clinical/train.jsonl.gz"
+    ],
+    "n": 62122,
+    "n_pos": 23969,
+    "per_source": {
+      "ragtruth": {
+        "n": 8808,
+        "n_pos": 2750
+      },
+      "halueval": {
+        "n": 16200,
+        "n_pos": 8100
+      },
+      "ragbench_pubmedqa": {
+        "n": 19600,
+        "n_pos": 4803
+      },
+      "ragbench_covidqa": {
+        "n": 1252,
+        "n_pos": 185
+      },
+      "medhallu": {
+        "n": 16262,
+        "n_pos": 8131
+      }
+    }
+  },
+  "general": {
+    "ragtruth": {
+      "pr_auc": 0.4975774649614446,
+      "roc_auc": 0.7802867397226728,
+      "n": 1800,
+      "n_pos": 364,
+      "prevalence": 0.20222222222222222,
+      "at_own_thr": {
+        "precision": 0.31842966194111233,
+        "recall": 0.8021978021978022,
+        "f1": 0.4558938329430133,
+        "threshold": 0.15
+      },
+      "at_ragtruth_val_thr": {
+        "precision": 0.43503937007874016,
+        "recall": 0.6071428571428571,
+        "f1": 0.5068807339449541,
+        "threshold": 0.35
+      }
+    },
+    "halueval": {
+      "pr_auc": 0.9993724992626489,
+      "roc_auc": 0.9991760000000001,
+      "n": 2000,
+      "n_pos": 1000,
+      "prevalence": 0.5,
+      "at_own_thr": {
+        "precision": 0.9949849548645938,
+        "recall": 0.992,
+        "f1": 0.9934902353530295,
+        "threshold": 0.15
+      },
+      "at_ragtruth_val_thr": {
+        "precision": 0.9969758064516129,
+        "recall": 0.989,
+        "f1": 0.9929718875502008,
+        "threshold": 0.35
+      }
+    }
+  },
+  "test_clean": {
+    "ragbench_pubmedqa": {
+      "n": 522,
+      "n_pos": 148,
+      "prevalence": 0.2835249042145594,
+      "pr_auc": 0.5324054914166183,
+      "roc_auc": 0.7457363780893193,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.4943181818181818,
+        "recall": 0.5878378378378378,
+        "f1": 0.5370370370370371,
+        "faithful_precision": 0.8236994219653179
+      },
+      "at_clinical_thr": {
+        "threshold": 0.1,
+        "precision": 0.45933014354066987,
+        "recall": 0.6486486486486487,
+        "f1": 0.5378151260504201,
+        "faithful_precision": 0.8338658146964856
+      }
+    },
+    "ragbench_covidqa": {
+      "n": 105,
+      "n_pos": 20,
+      "prevalence": 0.19047619047619047,
+      "pr_auc": 0.3871413530040786,
+      "roc_auc": 0.6511764705882352,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.38461538461538464,
+        "recall": 0.25,
+        "f1": 0.30303030303030304,
+        "faithful_precision": 0.8369565217391305
+      },
+      "at_clinical_thr": {
+        "threshold": 0.15,
+        "precision": 0.38461538461538464,
+        "recall": 0.25,
+        "f1": 0.30303030303030304,
+        "faithful_precision": 0.8369565217391305
+      }
+    },
+    "medhallu": {
+      "n": 1998,
+      "n_pos": 999,
+      "prevalence": 0.5,
+      "pr_auc": 0.9903048997095151,
+      "roc_auc": 0.9872675478281083,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.9682702149437052,
+        "recall": 0.9469469469469469,
+        "f1": 0.9574898785425101,
+        "faithful_precision": 0.9480901077375122
+      },
+      "at_clinical_thr": {
+        "threshold": 0.44999999999999996,
+        "precision": 0.9759162303664921,
+        "recall": 0.9329329329329329,
+        "f1": 0.9539406345957011,
+        "faithful_precision": 0.9357622243528284
+      }
+    }
+  },
+  "test_full": {
+    "ragbench_pubmedqa": {
+      "n": 2450,
+      "n_pos": 725,
+      "prevalence": 0.29591836734693877,
+      "pr_auc": 0.5171812044986444,
+      "roc_auc": 0.7259954022988505,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.45722713864306785,
+        "recall": 0.6413793103448275,
+        "f1": 0.5338691159586682,
+        "faithful_precision": 0.8185624563852059
+      },
+      "at_clinical_thr": {
+        "threshold": 0.1,
+        "precision": 0.43157894736842106,
+        "recall": 0.7351724137931035,
+        "f1": 0.5438775510204081,
+        "faithful_precision": 0.8419753086419753
+      }
+    },
+    "ragbench_covidqa": {
+      "n": 246,
+      "n_pos": 39,
+      "prevalence": 0.15853658536585366,
+      "pr_auc": 0.3344487748923432,
+      "roc_auc": 0.6765762417936331,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.3939393939393939,
+        "recall": 0.3333333333333333,
+        "f1": 0.3611111111111111,
+        "faithful_precision": 0.8779342723004695
+      },
+      "at_clinical_thr": {
+        "threshold": 0.15,
+        "precision": 0.3939393939393939,
+        "recall": 0.3333333333333333,
+        "f1": 0.3611111111111111,
+        "faithful_precision": 0.8779342723004695
+      }
+    },
+    "medhallu": {
+      "n": 2000,
+      "n_pos": 1000,
+      "prevalence": 0.5,
+      "pr_auc": 0.9903091527158709,
+      "roc_auc": 0.9872700000000001,
+      "at_own_thr": {
+        "threshold": 0.15,
+        "precision": 0.9683026584867076,
+        "recall": 0.947,
+        "f1": 0.9575328614762386,
+        "faithful_precision": 0.9481409001956947
+      },
+      "at_clinical_thr": {
+        "threshold": 0.44999999999999996,
+        "precision": 0.9759414225941423,
+        "recall": 0.933,
+        "f1": 0.9539877300613497,
+        "faithful_precision": 0.935823754789272
+      }
+    }
+  },
+  "medhallu_by_difficulty": {
+    "test_full": {
+      "easy": {
+        "n": 548,
+        "n_pos": 274,
+        "prevalence": 0.5,
+        "pr_auc": 0.9871581463623376,
+        "roc_auc": 0.9826575736586926,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9848484848484849,
+          "recall": 0.948905109489051,
+          "f1": 0.966542750929368,
+          "faithful_precision": 0.9507042253521126
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9846153846153847,
+          "recall": 0.9343065693430657,
+          "f1": 0.9588014981273408,
+          "faithful_precision": 0.9375
+        }
+      },
+      "hard": {
+        "n": 816,
+        "n_pos": 408,
+        "prevalence": 0.5,
+        "pr_auc": 0.992191125073125,
+        "roc_auc": 0.9910911668589003,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9579207920792079,
+          "recall": 0.9485294117647058,
+          "f1": 0.9532019704433498,
+          "faithful_precision": 0.9490291262135923
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9720101781170484,
+          "recall": 0.9362745098039216,
+          "f1": 0.9538077403245943,
+          "faithful_precision": 0.9385342789598109
+        }
+      },
+      "medium": {
+        "n": 636,
+        "n_pos": 318,
+        "prevalence": 0.5,
+        "pr_auc": 0.9902761123901539,
+        "roc_auc": 0.9863830544677821,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.967741935483871,
+          "recall": 0.9433962264150944,
+          "f1": 0.9554140127388535,
+          "faithful_precision": 0.9447852760736196
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9735973597359736,
+          "recall": 0.9276729559748428,
+          "f1": 0.9500805152979066,
+          "faithful_precision": 0.9309309309309309
+        }
+      }
+    },
+    "test_clean": {
+      "easy": {
+        "n": 548,
+        "n_pos": 274,
+        "prevalence": 0.5,
+        "pr_auc": 0.9871581463623376,
+        "roc_auc": 0.9826575736586926,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9848484848484849,
+          "recall": 0.948905109489051,
+          "f1": 0.966542750929368,
+          "faithful_precision": 0.9507042253521126
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9846153846153847,
+          "recall": 0.9343065693430657,
+          "f1": 0.9588014981273408,
+          "faithful_precision": 0.9375
+        }
+      },
+      "hard": {
+        "n": 816,
+        "n_pos": 408,
+        "prevalence": 0.5,
+        "pr_auc": 0.992191125073125,
+        "roc_auc": 0.9910911668589003,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9579207920792079,
+          "recall": 0.9485294117647058,
+          "f1": 0.9532019704433498,
+          "faithful_precision": 0.9490291262135923
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9720101781170484,
+          "recall": 0.9362745098039216,
+          "f1": 0.9538077403245943,
+          "faithful_precision": 0.9385342789598109
+        }
+      },
+      "medium": {
+        "n": 634,
+        "n_pos": 317,
+        "prevalence": 0.5,
+        "pr_auc": 0.9902583973874327,
+        "roc_auc": 0.9863666669983779,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9676375404530745,
+          "recall": 0.943217665615142,
+          "f1": 0.9552715654952076,
+          "faithful_precision": 0.9446153846153846
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9735099337748344,
+          "recall": 0.9274447949526814,
+          "f1": 0.9499192245557351,
+          "faithful_precision": 0.9307228915662651
+        }
+      }
+    }
+  },
+  "medhallu_by_category": {
+    "test_full": {
+      "Incomplete Information": {
+        "n": 424,
+        "n_pos": 212,
+        "prevalence": 0.5,
+        "pr_auc": 0.9933551069129213,
+        "roc_auc": 0.9904992880028479,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9805825242718447,
+          "recall": 0.9528301886792453,
+          "f1": 0.9665071770334929,
+          "faithful_precision": 0.9541284403669725
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.98989898989899,
+          "recall": 0.9245283018867925,
+          "f1": 0.9560975609756097,
+          "faithful_precision": 0.9292035398230089
+        }
+      },
+      "Mechanism and Pathway Misattribution": {
+        "n": 66,
+        "n_pos": 33,
+        "prevalence": 0.5,
+        "pr_auc": 1.0,
+        "roc_auc": 1.0,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        }
+      },
+      "Methodological and Evidence Fabrication": {
+        "n": 6,
+        "n_pos": 3,
+        "prevalence": 0.5,
+        "pr_auc": 1.0,
+        "roc_auc": 1.0,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        }
+      },
+      "Misinterpretation of #Question#": {
+        "n": 1504,
+        "n_pos": 752,
+        "prevalence": 0.5,
+        "pr_auc": 0.9889895216881973,
+        "roc_auc": 0.9856446638750567,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9633152173913043,
+          "recall": 0.9428191489361702,
+          "f1": 0.9529569892473119,
+          "faithful_precision": 0.9440104166666666
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.9709141274238227,
+          "recall": 0.9321808510638298,
+          "f1": 0.9511533242876526,
+          "faithful_precision": 0.9347826086956522
+        }
+      }
+    },
+    "test_clean": {
+      "Incomplete Information": {
+        "n": 424,
+        "n_pos": 212,
+        "prevalence": 0.5,
+        "pr_auc": 0.9933551069129213,
+        "roc_auc": 0.9904992880028479,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.9805825242718447,
+          "recall": 0.9528301886792453,
+          "f1": 0.9665071770334929,
+          "faithful_precision": 0.9541284403669725
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.98989898989899,
+          "recall": 0.9245283018867925,
+          "f1": 0.9560975609756097,
+          "faithful_precision": 0.9292035398230089
+        }
+      },
+      "Mechanism and Pathway Misattribution": {
+        "n": 66,
+        "n_pos": 33,
+        "prevalence": 0.5,
+        "pr_auc": 1.0,
+        "roc_auc": 1.0,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        }
+      },
+      "Methodological and Evidence Fabrication": {
+        "n": 6,
+        "n_pos": 3,
+        "prevalence": 0.5,
+        "pr_auc": 1.0,
+        "roc_auc": 1.0,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0,
+          "faithful_precision": 1.0
+        }
+      },
+      "Misinterpretation of #Question#": {
+        "n": 1502,
+        "n_pos": 751,
+        "prevalence": 0.5,
+        "pr_auc": 0.9889824414132625,
+        "roc_auc": 0.9856400963828078,
+        "at_own_thr": {
+          "threshold": 0.15,
+          "precision": 0.963265306122449,
+          "recall": 0.9427430093209055,
+          "f1": 0.9528936742934051,
+          "faithful_precision": 0.9439374185136897
+        },
+        "at_clinical_thr": {
+          "threshold": 0.44999999999999996,
+          "precision": 0.970873786407767,
+          "recall": 0.9320905459387483,
+          "f1": 0.9510869565217391,
+          "faithful_precision": 0.9346991037131882
+        }
+      }
+    }
+  },
+  "covidqa_bootstrap": {
+    "test_full": {
+      "n_boot": 2000,
+      "seed": 0,
+      "n_groups": 244,
+      "ci": {
+        "pr_auc": {
+          "point": 0.3344487748923432,
+          "lo": 0.22152988075048438,
+          "hi": 0.4919141396637873,
+          "n_valid": 2000
+        },
+        "roc_auc": {
+          "point": 0.6765762417936331,
+          "lo": 0.5754978732076735,
+          "hi": 0.770623728044084,
+          "n_valid": 2000
+        },
+        "f1_at_own_thr": {
+          "point": 0.3611111111111111,
+          "lo": 0.21049571603427172,
+          "hi": 0.5,
+          "n_valid": 2000
+        },
+        "f1_at_clinical_thr": {
+          "point": 0.3611111111111111,
+          "lo": 0.21049571603427172,
+          "hi": 0.5,
+          "n_valid": 2000
+        }
+      }
+    },
+    "test_clean": {
+      "n_boot": 2000,
+      "seed": 0,
+      "n_groups": 105,
+      "ci": {
+        "pr_auc": {
+          "point": 0.3871413530040786,
+          "lo": 0.21038058307221771,
+          "hi": 0.592952881425715,
+          "n_valid": 2000
+        },
+        "roc_auc": {
+          "point": 0.6511764705882352,
+          "lo": 0.5078634545075431,
+          "hi": 0.7854493484964834,
+          "n_valid": 2000
+        },
+        "f1_at_own_thr": {
+          "point": 0.30303030303030304,
+          "lo": 0.08333333333333333,
+          "hi": 0.5,
+          "n_valid": 2000
+        },
+        "f1_at_clinical_thr": {
+          "point": 0.30303030303030304,
+          "lo": 0.08333333333333333,
+          "hi": 0.5,
+          "n_valid": 2000
+        }
+      }
+    }
+  },
+  "n_duplicate_rows_test_full": 2,
+  "clinical_metrics_from": "runs/run_seed43_20261125_220828/predictions.jsonl",
+  "report_git_sha": "034bdc3",
+  "report_git_dirty": false
+}

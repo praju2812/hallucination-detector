@@ -1,0 +1,84 @@
+{
+  "seed": 42,
+  "experiment": "C",
+  "run": "run_seed42_20261124_184829",
+  "test": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.46094211480730324,
+      "roc_auc": 0.6795418413065472,
+      "f1": 0.5,
+      "threshold": 0.2,
+      "prevalence": 0.2835249042145594,
+      "n": 522,
+      "n_pos": 148
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.20587909041912394,
+      "roc_auc": 0.47352941176470587,
+      "f1": 0.2,
+      "threshold": 0.2,
+      "prevalence": 0.19047619047619047,
+      "n": 105,
+      "n_pos": 20
+    },
+    "medhallu": {
+      "pr_auc": 0.9764808898434192,
+      "roc_auc": 0.973589204820436,
+      "f1": 0.9151036525172754,
+      "threshold": 0.2,
+      "prevalence": 0.5,
+      "n": 1998,
+      "n_pos": 999
+    }
+  },
+  "test_full": {
+    "ragbench_pubmedqa": {
+      "pr_auc": 0.45565423171728725,
+      "roc_auc": 0.6851934032983509,
+      "f1": 0.5153684210526316,
+      "threshold": 0.2,
+      "prevalence": 0.29591836734693877,
+      "n": 2450,
+      "n_pos": 725
+    },
+    "ragbench_covidqa": {
+      "pr_auc": 0.2125479663452325,
+      "roc_auc": 0.5034064164498947,
+      "f1": 0.24615384615384617,
+      "threshold": 0.2,
+      "prevalence": 0.15853658536585366,
+      "n": 246,
+      "n_pos": 39
+    },
+    "medhallu": {
+      "pr_auc": 0.97652615456115,
+      "roc_auc": 0.97364,
+      "f1": 0.9151873767258383,
+      "threshold": 0.2,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "general": {
+    "ragtruth": {
+      "pr_auc": 0.20348660032166055,
+      "roc_auc": 0.5191810278857633,
+      "f1": 0.2285012285012285,
+      "threshold": 0.2,
+      "prevalence": 0.20222222222222222,
+      "n": 1800,
+      "n_pos": 364
+    },
+    "halueval": {
+      "pr_auc": 0.6683392546779949,
+      "roc_auc": 0.691716,
+      "f1": 0.6821818181818182,
+      "threshold": 0.2,
+      "prevalence": 0.5,
+      "n": 2000,
+      "n_pos": 1000
+    }
+  },
+  "details": "results/rq2/run_seed42_20261124_184829/metrics.json"
+}
