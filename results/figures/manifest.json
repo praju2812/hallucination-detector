@@ -1,5 +1,5 @@
 {
-  "git_sha": "12e33a4",
+  "git_sha": "a00377c",
   "git_dirty": false,
   "command": "python -m scripts.make_figures ",
   "sd": "sample SD (n - 1) across seeds, src.rq1.spread",
