@@ -2,12 +2,7 @@
 # Identical to configs/base.yaml except: experiment, data.train_path, data.val_path,
 # data.test_sets (replaces test_path) and train.select_sources. tests/test_configs.py checks this.
 #
-# Base config for the supervised hallucination detector.
-#
-# The whole point of this file: the model is niche-agnostic. To move from the
-# general training set to a niche evaluation set later, you change paths here,
-# not code. Train on RAGTruth/HaluEval now; drop in the niche dataset as a
-# held-out test set, used only for final evaluation.
+# Configures what G+C trains and selects on: general + clinical train; selection and threshold on pooled PubMedQA + CovidQA clean validation.
 
 experiment: "G+C"     # G | C | G+C, recorded in config_snapshot.json
 
@@ -15,12 +10,10 @@ model:
   name: "answerdotai/ModernBERT-base"
   max_length: 1024      # covers p95 (1006); truncates only ~5% instead of 21%
   dropout: 0.1
-  resp_max: 384        # max length of the response (answer) to keep; rest is truncated
+  resp_max: 384        # minimum response tokens kept when a row exceeds max_length (fit_first)
   truncation: "fit_first"  # trim only on overflow (src/encoding.py); the only mode since 20 Nov 2026
   
-# These files are the output of your Phase 1 (unified schema + group-based splits).
-# Point them at whatever you already built. Column names are parametrised below
-# so this loader matches your schema instead of forcing a schema on you.
+# Paths to the processed data (unified schema, group-based splits). Column names are configurable below.
 data:
   train_path:                      # general first, then clinical, concatenated in this order
     - "data/unified_v2/train.jsonl"
@@ -42,15 +35,14 @@ data:
   dataset_col:  "source"       # e.g. "ragtruth" / "halueval" -> for per-source breakdown at eval
 
 train:
-  # train_sources: ["ragtruth"]
   epochs: 2
   batch_size: 8
   lr: 2.0e-5
   weight_decay: 0.01
   warmup_ratio: 0.06
   max_grad_norm: 1.0
-  # RAGTruth is ~30% positive, so the classes are imbalanced. pos_weight up-weights
-  # the positive (hallucinated) class in BCE. Start near (neg/pos); tune on val.
+  # pos_weight up-weights the positive (hallucinated) class in BCE: fixed at 2.3 for G, C and G+C
+  # (not tuned), so loss weighting is not a confound.
   pos_weight: 2.3
   seed: 42
   eval_every_epoch: true

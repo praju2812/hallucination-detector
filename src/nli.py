@@ -22,7 +22,7 @@ import numpy as np
 
 MODEL_ID = "MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli"
 MAX_LENGTH = 512          # model input: [CLS] premise [SEP] hypothesis [SEP]
-STRIDE = 128              # tokens shared by consecutive context windows, so text cut at a window edge is seen whole in the next
+STRIDE = 128              # tokens shared by consecutive context windows, so a passage of up to 128 tokens cut at a window edge appears whole in the next window
 HYP_CAP = 256             # max hypothesis tokens, so the context budget stays above STRIDE
 MIN_WORDS = 3             # pieces with fewer words are merged into a neighbour, never dropped
 
