@@ -661,7 +661,8 @@ def test_forest_equals_json(tmp_path):
     assert set(zero.get_xdata()) == {0}
     assert {t.get_text() for t in ax.texts if t.get_gid() == "block_label"} == {"primary (pre-specified)",
                                                                                 "secondary (405 rows)"}
-    assert "95%" in ax.get_xlabel()
+    assert ax.get_xlabel() == ("AUROC difference (first minus second method in each label)\n"
+                               "point and 95% paired cluster-bootstrap CI")
     assert not fig.texts
 
 

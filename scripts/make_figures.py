@@ -515,7 +515,7 @@ def plot_forest(d: dict):
     ax.set_ylim(min(ys) - 0.7, max(block_top.values()) + 0.6)
     ax.grid(True, axis="x")
     ax.grid(False, axis="y")
-    ax.set_xlabel("AUROC difference (other minus reference)\npoint and 95% paired cluster-bootstrap CI")
+    ax.set_xlabel("AUROC difference (first minus second method in each label)\npoint and 95% paired cluster-bootstrap CI")
     return fig
 
 

@@ -61,7 +61,7 @@ on an Apple M2 GPU (not priced). On the M2 CPU: G 0.192 s, NLI 1.395 s.
 | G+C - G | RAGTruth (test) | +0.0241 [+0.0096, +0.0394] |
 | NLI - G | RAGTruth (test) | -0.0424 [-0.0804, -0.0022] |
 
-**Figures** ([results/figures/](results/figures)): [RQ1 transfer](results/figures/rq1_transfer_auroc.png),
+**Figures** ([results/figures/](results/figures)): [study design](results/figures/study_design.png), [RQ1 transfer](results/figures/rq1_transfer_auroc.png),
 [RQ2 adaptation](results/figures/rq2_adaptation.png) (also as [point ranges](results/figures/rq2_pointrange.png)),
 [RQ3 accuracy vs latency](results/figures/rq3_frontier.png), [paired differences](results/figures/paired_forest.png),
 [input lengths](results/figures/input_lengths.png), [G score distributions](results/figures/g_score_distributions.png),
@@ -116,6 +116,10 @@ python -m scripts.report_judge
 
 ```bash
 python -m scripts.make_figures
+```
+
+```bash
+python -m scripts.make_study_design
 ```
 
 These regenerate every reported table and figure (`results/rq1_G.md`, `rq2.md`, `nli_baseline.md`,
@@ -337,6 +341,10 @@ pip install -r requirements-figures.txt
 
 ```bash
 python -m scripts.make_figures
+```
+
+```bash
+python -m scripts.make_study_design
 ```
 
 This writes `results/figures/` (PDF and 300-dpi PNG per figure, plus `manifest.json` listing every input file

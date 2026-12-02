@@ -79,6 +79,7 @@ Training run folders (`config_snapshot.json`, `metrics.json`, `predictions.jsonl
 
 | File or folder | Contents | Produced by |
 |---|---|---|
+| `figures/study_design.{pdf,png}` | Study design diagram: data, preparation (unified schema, clinical overlap rule), detectors (G, C, G+C; NLI and the judge) and the evaluation for RQ1 to RQ3. A schematic; its counts are checked against the committed files by `tests/test_study_design.py`. | `scripts/make_study_design.py` |
 | `figures/rq1_transfer_auroc.{pdf,png}` | RQ1: G's AUROC on RAGTruth test and the three clean clinical test sources, mean +/- SD across seeds. | `scripts/make_figures.py` |
 | `figures/rq2_adaptation.{pdf,png}` | RQ2: G, C, G+C per source (clean clinical test, RAGTruth test); AUROC panel and PR-AUC panel with prevalence marked. | `scripts/make_figures.py` |
 | `figures/rq3_frontier.{pdf,png}` | RQ3: AUROC on the judge rows against per-source median latency (log x), clean PubMedQA and RAGTruth; G and NLI on T4 and M2 CPU, C and G+C at G's T4 latency, judge on M2 GPU; cost per 1,000 where priced. | `scripts/make_figures.py` |
