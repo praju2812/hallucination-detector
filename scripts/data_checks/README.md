@@ -1,7 +1,7 @@
 # data_checks
 
 - step1: Read-only measurement scripts written (Oct 2026) for verifying numbers.
-Independently re-checked by scripts/progress_check.py on 22 Oct 2026 (32 PASS).
+Independently re-checked on 22 Oct 2026 by a separate audit script (32 PASS), since removed.
 - step2: Run from inside this folder (they import common.py): `cd scripts/data_checks && python step5_overlap.py`.Needs the `datasets` package (not yet in requirements.txt).
 - step3: MedHallu fields and PubMedQA knowledge check (matched by normalised question; no PubMed ID)
 - step4: RAGBench PubMedQA/CovidQA split counts and hallucination rate from adherence_score

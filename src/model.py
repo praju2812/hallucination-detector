@@ -1,10 +1,9 @@
 """The detector model: an encoder backbone with a binary classification head.
 
-Single logit, not two. A single logit + BCEWithLogitsLoss gives you one clean
-probability (sigmoid of the logit) per example. That probability is what your
-FastAPI service will return as a hallucination score later, and it's what you
-calibrate. Two-logit softmax works too, but single-logit keeps the serving path
-simple and the confidence signal unambiguous.
+Single logit, not two. A single logit + BCEWithLogitsLoss gives one probability
+(sigmoid of the logit) per example: the hallucination score that score() in
+src/inference.py and the demo (app/app.py) return. Two-logit softmax works too, but
+a single logit keeps the output and the confidence signal unambiguous.
 """
 
 from __future__ import annotations

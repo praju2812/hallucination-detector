@@ -5,7 +5,7 @@ mvp_check.py: read-only audit of the dissertation MVP. Nothing in the repo is wr
 Run from the repo root:
     python scripts/mvp_check.py
     python scripts/mvp_check.py --runs-dir ~/Downloads/kaggle_runs     # also scan downloaded Kaggle outputs
-    python scripts/mvp_check.py --no-query                             # if you decide to drop the query field
+    python scripts/mvp_check.py --no-query                             # skip the query-field check (M0)
 
 MVP = what the plan says is never cut:
     M0  query field restored              (proposal commitment; --no-query skips it)
@@ -17,13 +17,13 @@ MVP = what the plan says is never cut:
 
 Status: PASS | NOT YET | DIFFERS (needs a look) | MISSING (could not check, reason shown) | INFO
 
-PATH CONVENTIONS for artefacts that do not exist yet. Change them here if you prefer others;
-the point is that "done" is defined before the work starts.
+PATH CONVENTIONS: the artefact paths each check reads, fixed before the work started so that
+"done" was defined in advance.
 """
 import argparse, ast, gzip, hashlib, json, os, re, statistics, subprocess, sys
 from pathlib import Path
 
-GENERAL_V1 = Path("data/unified")          # existing; your earlier validation findings used it
+GENERAL_V1 = Path("data/unified")          # v1 general data (no query field)
 GENERAL_V2 = Path("data/unified_v2")       # with the query field
 CLINICAL = Path("data/clinical")           # proposed: train/val/test.jsonl, same schema as unified
 RQ1_DIR = Path("results/rq1")              # proposed: one json per G seed, {"seed":..,"test":{source:{metrics}}}
@@ -33,7 +33,7 @@ SPLITS = ["train", "val", "test"]
 SCHEMA = ["query", "context", "answer", "label", "source", "task", "group_id"]
 CLINICAL_KEYS = ["covidqa", "medhallu", "pubmedqa"]  # matched as substrings of source names, in this order
 MIN_SEEDS = 3
-SELF_FILES = {"mvp_check.py", "progress_check.py"}  # never count the audit scripts as evidence
+SELF_FILES = {"mvp_check.py"} # never count the audit script as evidence
 EXPECTED_MAX_LENGTH = 1024
 
 RESULTS = {}
@@ -407,7 +407,7 @@ def check_m2():
     test_ctx = [ctx_hash(r.get("context")) for r in sp.get("test", [])]
     clash = sum(h in train_ctx for h in test_ctx)
     say("PASS" if clash == 0 else "DIFFERS",
-        f"clinical test rows whose full context also appears in a train set: {clash} (whole-context match only; passage-level overlap needs your own dedup check)")
+        f"clinical test rows whose full context also appears in a train set: {clash} (whole-context match only; passage-level overlap is handled by scripts/build_clinical.py)")
     ok &= clash == 0
     RESULTS["M2"] = "PASS" if ok else "NOT YET"
 

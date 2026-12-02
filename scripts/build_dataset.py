@@ -254,8 +254,8 @@ def load_ragtruth(response_path: str, source_info_path: str) -> list[dict]:
     response.jsonl holds each model response and its human-annotated spans, also
     keyed by source_id.
 
-    - Read both files. Build a dict from source_id -> source_info record so you
-    can look up context and task for each response.
+    - Read both files. Build a dict from source_id -> source_info record, to look up
+    the context and task of each response.
     - context: the source passage(s)/prompt from source_info. 
     - task: map task_type to "qa" | "summary" | "data2txt".
     - group_id: use source_id.
