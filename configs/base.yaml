@@ -6,7 +6,7 @@ experiment: "G"        # G | C | G+C, recorded in config_snapshot.json
 
 model:
   name: "answerdotai/ModernBERT-base"
-  max_length: 1024      # covers p95 (1006); truncates only ~5% instead of 21%
+  max_length: 1024      # general train: p95 1,035 and mean + 2 SD 1,021 tokens; 5.1% of rows exceed 1,024 (results/analysis_2026-12-02/input_lengths.md)
   dropout: 0.1
   resp_max: 384        # minimum response tokens kept when a row exceeds max_length (fit_first)
   truncation: "fit_first"  # trim only on overflow (src/encoding.py); the only mode since 20 Nov 2026
