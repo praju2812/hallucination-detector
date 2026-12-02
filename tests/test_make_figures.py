@@ -163,6 +163,10 @@ LEN_TRAIN = {"general": [120, 150, 180, 300, 640, 900, 1100, 1500, 2300, 260],
              "clinical": [400, 450, 520, 610, 700, 820, 980, 1040, 555, 470, 390]}
 LEN_OTHER = [("general", "test", 5000), ("clinical", "test_full", 4000)]
 
+
+def _len_source(dataset, i):
+    return ("halueval" if i % 2 else "ragtruth") if dataset == "general" else "medhallu"
+
 # G seed 43 scores: (label, prob) per source on RAGTruth test and on the clinical test_full rows; even rows are clean.
 def _probs(src, n=24):
     k = SOURCES.index(src)
@@ -190,7 +194,7 @@ def build_extra(root, paths, bad_median=False):
     _write(pb_path, {"primary": [[c, s, "roc_auc"] for (c, s) in PB], "sources": sources})
 
     len_path = os.path.join(root, "results/analysis_x/input_lengths.jsonl.gz")
-    recs = [{"dataset": d, "split": "train", "idx": i, "source": "s", "task": "qa", "total": t}
+    recs = [{"dataset": d, "split": "train", "idx": i, "source": _len_source(d, i), "task": "qa", "total": t}
             for d, ts in LEN_TRAIN.items() for i, t in enumerate(ts)]
     recs += [{"dataset": d, "split": sp, "idx": 0, "source": "s", "task": "qa", "total": t} for d, sp, t in LEN_OTHER]
     write_jsonl(recs, len_path)
@@ -643,7 +647,7 @@ def test_forest_equals_json(tmp_path):
             for x, y, s in zip(c.lines[0].get_xdata(), c.lines[0].get_ydata(), segs):
                 rows[float(y)] = (c.get_label(), float(x), float(s[0][0]), float(s[1][0]))
     ticks = {float(t): lab.get_text() for t, lab in zip(ax.get_yticks(), ax.get_yticklabels())}
-    expected = [("primary", c, s, v, PB_N[s]) for (c, s), v in PB.items()]
+    expected = [(mf.PRIMARY_BLOCK, c, s, v, PB_N[s]) for (c, s), v in PB.items()]
     expected += [("secondary (405 rows)", "Judge - G+C", s, (JGC_CI[s]["point"], JGC_CI[s]["lo"], JGC_CI[s]["hi"]),
                   JUDGE_N[s]) for s in mf.FOREST_SOURCES]
     assert len(rows) == len(expected) == 8
@@ -655,7 +659,8 @@ def test_forest_equals_json(tmp_path):
     assert not any(lab.startswith("C - G ") for lab in ticks.values())  # the non-primary cell is not drawn
     zero, = _by_gid(ax, "zero")
     assert set(zero.get_xdata()) == {0}
-    assert {t.get_text() for t in ax.texts if t.get_gid() == "block_label"} == {"primary", "secondary (405 rows)"}
+    assert {t.get_text() for t in ax.texts if t.get_gid() == "block_label"} == {"primary (pre-specified)",
+                                                                                "secondary (405 rows)"}
     assert "95%" in ax.get_xlabel()
     assert not fig.texts
 
@@ -669,8 +674,16 @@ def test_input_lengths_histograms_and_lines(tmp_path):
     assert len(fig.axes) == 2
     for ax, ds in zip(fig.axes, ("general", "clinical")):
         L = np.array(LEN_TRAIN[ds], dtype=float)
-        step, = _by_gid(ax, "hist")
-        values, edges, _ = step.get_data()
+        if ds == "general":  # one step line per source; their sum is the whole panel
+            parts = {s: _by_gid(ax, f"hist {s}")[0] for s in mf.LENGTH_SPLIT_BY_SOURCE["general"]}
+            for s, step in parts.items():
+                sub = [t for i, t in enumerate(LEN_TRAIN[ds]) if _len_source(ds, i) == s]
+                values, edges, _ = step.get_data()
+                assert list(values) == list(np.histogram(sub, bins=edges)[0]), s
+            values = sum(step.get_data()[0] for step in parts.values())
+        else:
+            step, = _by_gid(ax, "hist")
+            values, edges, _ = step.get_data()
         assert list(values) == list(np.histogram(L, bins=edges)[0])
         assert edges[0] == 0 and (np.diff(edges) == mf.LENGTH_BIN).all() and edges[-1] >= L.max()
         (w,), (m2,), (p95,) = _by_gid(ax, "window"), _by_gid(ax, "mean2sd"), _by_gid(ax, "p95")
@@ -745,7 +758,7 @@ def test_committed_results_second_set():
     # forest: the primary cells of results/paired_bootstrap.json
     pb = _load("results/paired_bootstrap.json")
     d = mf.load_forest("results/paired_bootstrap.json", REAL["judge_metrics"])
-    prim = [r for r in d["rows"] if r["block"] == "primary"]
+    prim = [r for r in d["rows"] if r["block"] == mf.PRIMARY_BLOCK]
     assert [(r["comparison"], r["source"]) for r in prim] == [(c, s) for c, s, _ in pb["primary"]]
     for r in prim:
         cell, = [c for c in pb["sources"][r["source"]]["comparisons"] if c["name"] == r["comparison"]]
@@ -756,8 +769,8 @@ def test_committed_results_second_set():
     fig = mf.plot_input_lengths(mf.load_lengths("results/analysis_2026-12-02/input_lengths.jsonl.gz"))
     for ax, ds in zip(fig.axes, ("general", "clinical")):
         L = np.array([r["total"] for r in recs if r["dataset"] == ds and r["split"] == "train"], dtype=float)
-        values, edges, _ = _by_gid(ax, "hist")[0].get_data()
-        assert values.sum() == len(L)
+        hists = [a for a in ax.get_children() if str(a.get_gid()).startswith("hist")]
+        assert sum(h.get_data()[0].sum() for h in hists) == len(L)
         assert _by_gid(ax, "p95")[0].get_xdata()[0] == pytest.approx(np.percentile(L, 95))
     # latency: box medians equal the JSON medians
     fig = mf.plot_latency_box(mf.load_latency_requests(REAL["latency_dir"], REAL["judge_metrics"]))

@@ -398,6 +398,7 @@ def plot_frontier(d: dict):
 # ---- second set: point ranges, forest, input lengths, G score distributions, latency boxes ---------------------
 
 POINTRANGE_AUROC_FLOOR = 0.4
+PRIMARY_BLOCK = "primary (pre-specified)"
 FOREST_SOURCES = ["ragtruth", "ragbench_pubmedqa", "ragbench_covidqa", "medhallu"]
 FOREST_COLOURS = {"G+C": COLOURS["G+C"], "NLI": COLOURS["NLI"], "Judge": COLOURS["Judge"], "C": COLOURS["C"]}
 LENGTH_BIN = 32           # tokens per histogram bin
@@ -434,7 +435,7 @@ def plot_rq2_pointrange(d: dict):
         for i, exp in enumerate(EXPERIMENTS):
             xs = [xi + (i - 1) * width for xi in x]
             means, sds = _bar_stats(d[metric][exp])
-            ax.errorbar(xs, means, yerr=sds, fmt="o", color=COLOURS[exp], markersize=6, elinewidth=1.6, capsize=0,
+            ax.errorbar(xs, means, yerr=sds, fmt="o", color=COLOURS[exp], markersize=3.5, elinewidth=1.6, capsize=0,
                         label=exp, zorder=3)
             _seed_dots(ax, xs, d[metric][exp])
         ax.axvline(0.5, color="#bbbbbb", linewidth=0.8, zorder=0, gid="divider")
@@ -473,7 +474,7 @@ def load_forest(paired_json: str, judge_metrics: str) -> dict:
         if len(cells) != 1:
             raise ValueError(f"{paired_json}: expected one {comp!r} comparison for {src}")
         diff = _get(cells[0], ["summary", "seed_averaged", "roc_auc", "diff"], f"{paired_json} {src} {comp}")
-        rows.append({"block": "primary", "comparison": comp, "source": src, "point": diff["point"],
+        rows.append({"block": PRIMARY_BLOCK, "comparison": comp, "source": src, "point": diff["point"],
                      "lo": diff["lo"], "hi": diff["hi"], "n": _get(pb, ["sources", src, "n"], paired_json)})
     for src in FOREST_SOURCES:
         cells = [c for c in _get(jm, ["bootstrap", "sources", src, "comparisons"], judge_metrics)
@@ -514,7 +515,7 @@ def plot_forest(d: dict):
     ax.set_ylim(min(ys) - 0.7, max(block_top.values()) + 0.6)
     ax.grid(True, axis="x")
     ax.grid(False, axis="y")
-    ax.set_xlabel("AUROC difference (other minus reference), point and 95% paired cluster-bootstrap CI")
+    ax.set_xlabel("AUROC difference (other minus reference)\npoint and 95% paired cluster-bootstrap CI")
     return fig
 
 
@@ -524,15 +525,20 @@ def load_lengths(path: str) -> dict:
     recs = _read_jsonl(path)
     out = {"inputs": [path], "datasets": {}}
     for ds in ("general", "clinical"):
-        L = np.array([r["total"] for r in recs if r["dataset"] == ds and r["split"] == "train"], dtype=float)
+        train = [r for r in recs if r["dataset"] == ds and r["split"] == "train"]
+        L = np.array([r["total"] for r in train], dtype=float)
         if len(L) < 2:
             raise ValueError(f"{path}: fewer than 2 {ds} train rows")
-        out["datasets"][ds] = {"totals": L, "n": int(len(L)), "mean_2sd": float(L.mean() + 2 * L.std(ddof=1)),
-                               "p95": float(np.percentile(L, 95)),
+        by_source = {s: np.array([r["total"] for r in train if r["source"] == s], dtype=float)
+                     for s in sorted({r["source"] for r in train})}
+        out["datasets"][ds] = {"totals": L, "by_source": by_source, "n": int(len(L)),
+                               "n_by_source": {s: int(len(v)) for s, v in by_source.items()},
+                               "mean_2sd": float(L.mean() + 2 * L.std(ddof=1)), "p95": float(np.percentile(L, 95)),
                                "pct_over_window": float((L > LENGTH_WINDOW).mean() * 100)}
     return out
 
 
+LENGTH_SPLIT_BY_SOURCE = {"general": {"halueval": ("HaluEval", "#56B4E9"), "ragtruth": ("RAGTruth", COLOURS["G"])}}
 LENGTH_TITLES = {"general": "General train (RAGTruth + HaluEval)", "clinical": "Clinical train (PubMedQA, CovidQA, MedHallu)"}
 
 
@@ -544,8 +550,15 @@ def plot_input_lengths(d: dict):
     edges = np.arange(0, (int(top) // LENGTH_BIN + 2) * LENGTH_BIN, LENGTH_BIN)
     for ax, (ds, colour) in zip(axes, (("general", COLOURS["G"]), ("clinical", COLOURS["C"]))):
         v = d["datasets"][ds]
-        counts = np.histogram(v["totals"], bins=edges)[0]
-        ax.stairs(counts, edges, color=colour, linewidth=1.0, gid="hist")
+        split = LENGTH_SPLIT_BY_SOURCE.get(ds)
+        if split:  # one step line per source; the lines below are over all of the panel's rows
+            for src, (name, c) in split.items():
+                counts = np.histogram(v["by_source"][src], bins=edges)[0]
+                ax.stairs(counts, edges, color=c, linewidth=1.0, gid=f"hist {src}",
+                          label=f"{name} (n={len(v['by_source'][src]):,})")
+        else:
+            counts = np.histogram(v["totals"], bins=edges)[0]
+            ax.stairs(counts, edges, color=colour, linewidth=1.0, gid="hist")
         ax.axvline(LENGTH_WINDOW, color="black", linewidth=1.0, gid="window", label=f"{LENGTH_WINDOW:,}-token window")
         ax.axvline(v["mean_2sd"], color="#555555", linestyle="--", linewidth=1.0, gid="mean2sd",
                    label=f"mean + 2 SD = {v['mean_2sd']:,.0f}")
@@ -596,7 +609,7 @@ def plot_g_scores(d: dict):
         for label, name in ((0, "faithful"), (1, "hallucinated")):
             probs = [x for x, y in zip(p["probs"], p["labels"]) if y == label]
             dens = np.histogram(probs, bins=SCORE_BINS, density=True)[0]
-            ax.stairs(dens, SCORE_BINS, fill=True, alpha=0.4, color=LABEL_COLOURS[name], gid=name)
+            ax.stairs(dens, SCORE_BINS, fill=False, linewidth=1.4, color=LABEL_COLOURS[name], gid=name)
         ax.axvline(d["thr_ragtruth_val"], color="black", linestyle="--", linewidth=1.0, gid="thr_ragtruth_val")
         line2 = f"{n_pos} hallucinated, {len(p['labels']) - n_pos} faithful"
         if src != "ragtruth":
@@ -609,8 +622,8 @@ def plot_g_scores(d: dict):
         ax.set_xlabel(f"predicted probability (G, seed {d['seed']})")
     for ax in axes[:, 0]:
         ax.set_ylabel("density")
-    handles = [Patch(facecolor=LABEL_COLOURS["faithful"], alpha=0.4, label="faithful"),
-               Patch(facecolor=LABEL_COLOURS["hallucinated"], alpha=0.4, label="hallucinated"),
+    handles = [Line2D([], [], color=LABEL_COLOURS["faithful"], linewidth=1.4, label="faithful"),
+               Line2D([], [], color=LABEL_COLOURS["hallucinated"], linewidth=1.4, label="hallucinated"),
                Line2D([], [], color="black", linestyle="--", linewidth=1.0,
                       label=f"RAGTruth-val threshold ({d['thr_ragtruth_val']:.2f})"),
                Line2D([], [], color=COLOURS["G+C"], linestyle=":", linewidth=1.6,
@@ -660,9 +673,7 @@ def plot_latency_box(d: dict):
         patch.set_alpha(0.55)
         med.set_gid(f"median {it['stem']}")
     ax.set_yscale("log")
-    ns = sorted({len(it["seconds"]) for it in d["items"]})
     ax.set_ylabel("seconds per request (log)\nwhiskers 1.5 × IQR; circles outliers")
-    ax.set_title(f"Per-request latency, batch size 1, {' / '.join(map(str, ns))} requests per box")
     ax.grid(True, axis="y", which="major")
     return fig
 
@@ -742,7 +753,7 @@ def main(argv=None) -> int:
                                "auroc_axis_floor": POINTRANGE_AUROC_FLOOR},
             "paired_forest": forest["rows"],
             "input_lengths": {"window": LENGTH_WINDOW, "bin": LENGTH_BIN, "split": "train",
-                              **{ds: {k: v for k, v in s.items() if k != "totals"}
+                              **{ds: {k: v for k, v in s.items() if k not in ("totals", "by_source")}
                                  for ds, s in lengths["datasets"].items()}},
             "g_score_distributions": {
                 "run": gs["run"], "seed": gs["seed"], "thr_ragtruth_val": gs["thr_ragtruth_val"], "bins": SCORE_BINS,
