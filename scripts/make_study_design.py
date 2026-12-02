@@ -29,6 +29,9 @@ N_JUDGE_ROWS = 400 + 5
 N_LATENCY_REQUESTS = 400
 N_PRIMARY = 4
 ax = None
+# (text artist, container rect (x, y, w, h)) for every text drawn inside a box or group; build_figure resets it.
+# tests/test_study_design.py checks each text's rendered extent lies inside its container.
+CONTAINED = []
 
 
 def box(x, y, w, h, lines, edge=GREY, face=LIGHT, lw=1.0, bold_first=True, size=7.5):
@@ -37,8 +40,9 @@ def box(x, y, w, h, lines, edge=GREY, face=LIGHT, lw=1.0, bold_first=True, size=
                                 linewidth=lw, edgecolor=edge, facecolor=face))
     top = y + h / 2 + (len(lines) - 1) * LINE / 2
     for i, text in enumerate(lines):
-        ax.text(x + w / 2, top - i * LINE, text, ha="center", va="center", size=size,
-                weight="bold" if (i == 0 and bold_first) else "normal")
+        t = ax.text(x + w / 2, top - i * LINE, text, ha="center", va="center", size=size,
+                    weight="bold" if (i == 0 and bold_first) else "normal")
+        CONTAINED.append((t, (x, y, w, h)))
     return (x, y, w, h)
 
 
@@ -47,8 +51,9 @@ def group(x, y, w, h, title_lines, edge=GREY):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.004,rounding_size=0.014",
                                 linewidth=0.9, edgecolor=edge, facecolor="none", linestyle=(0, (4, 2))))
     for i, text in enumerate(title_lines):
-        ax.text(x + w / 2, y + h - 0.025 - i * LINE, text, ha="center", va="center", size=7.5 if i == 0 else 6.9,
-                weight="bold" if i == 0 else "normal")
+        t = ax.text(x + w / 2, y + h - 0.025 - i * LINE, text, ha="center", va="center", size=7.5 if i == 0 else 6.9,
+                    weight="bold" if i == 0 else "normal")
+        CONTAINED.append((t, (x, y, w, h)))
 
 
 def arrow(src, dst, src_side="right", dst_side="left", dy_src=0.0, dy_dst=0.0):
@@ -63,6 +68,7 @@ def arrow(src, dst, src_side="right", dst_side="left", dy_src=0.0, dy_dst=0.0):
 
 def build_figure():
     global ax
+    CONTAINED.clear()
     fig = plt.figure(figsize=(7.2, 4.6))
     ax = fig.add_axes([0, 0, 1, 1])
     ax.set_xlim(0, 1)
@@ -92,15 +98,16 @@ def _draw():
                                      "passage with train", "→ clean test", "(full test kept as contrast)"])
 
     # 3 Detectors
-    group(0.505, 0.39, 0.22, 0.53, ["Trained detectors", "ModernBERT-base cross-encoder, 3 seeds"])
+    group(0.505, 0.39, 0.22, 0.53, ["Trained detectors", "ModernBERT-base, 3 seeds"])
     g_box = box(0.515, 0.725, 0.20, 0.105, ["G: general train", f"{N_TRAIN['G']:,} rows; selected on", "RAGTruth val"],
                 edge=G, lw=1.4)
     c_box = box(0.515, 0.595, 0.20, 0.105, ["C: clinical train", f"{N_TRAIN['C']:,} rows; selected", "on clinical val*"],
                 edge=C, lw=1.4)
     gc_box = box(0.515, 0.465, 0.20, 0.105, ["G+C: both", f"{N_TRAIN['G+C']:,} rows; selected", "on clinical val*"],
                  edge=GC, lw=1.4)
-    ax.text(0.615, 0.427, "*pooled PubMedQA + CovidQA clean val", ha="center", va="center", size=6.2,
-            style="italic")
+    for y_note, text in ((0.441, "*pooled PubMedQA + CovidQA"), (0.414, "clean validation")):
+        note = ax.text(0.615, y_note, text, ha="center", va="center", size=6.2, style="italic")
+        CONTAINED.append((note, (0.505, 0.39, 0.22, 0.53)))  # inside the trained-detectors group
     group(0.505, 0.03, 0.22, 0.32, ["Zero-shot (no training)"])
     nli = box(0.515, 0.17, 0.20, 0.12, ["NLI baseline", "DeBERTa-v3-large,", "scored per sentence"],
               edge=NLI, lw=1.4)

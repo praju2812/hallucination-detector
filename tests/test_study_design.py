@@ -38,6 +38,25 @@ def test_box_text_uses_the_counts():
     assert f"{sd.N_PRIMARY} pre-specified primary" in text
 
 
+MARGIN_PT = 2.0  # minimum clearance between a text's rendered extent and its box or group outline
+
+
+def test_every_text_fits_inside_its_box_or_group():
+    fig = sd.build_figure()
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    to_data = sd.ax.transData.inverted()
+    w_pt, h_pt = (v * 72 for v in fig.get_size_inches())  # axes span the whole figure, data units 0..1
+    assert len(sd.CONTAINED) >= 40  # every box line, group title and the footnote are registered
+    for t, (x, y, w, h) in sd.CONTAINED:
+        bb = t.get_window_extent(renderer)
+        (x0, y0), (x1, y1) = to_data.transform([[bb.x0, bb.y0], [bb.x1, bb.y1]])
+        margins = {"left": (x0 - x) * w_pt, "right": (x + w - x1) * w_pt,
+                   "bottom": (y0 - y) * h_pt, "top": (y + h - y1) * h_pt}
+        side, m = min(margins.items(), key=lambda kv: kv[1])
+        assert m >= MARGIN_PT, f"{t.get_text()!r}: {m:.1f} pt from the {side} edge (need {MARGIN_PT})"
+
+
 FILES = ["data/unified_v2/train.jsonl", "data/clinical/train.jsonl.gz", "results/judge/qwen2.5-14b/metrics.json",
          "results/latency/sample_seed42.jsonl", "results/paired_bootstrap.json"]
 
