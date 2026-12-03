@@ -403,3 +403,58 @@ def test_seed43_serving_reproduces_phase2_test_probs():
         assert preds[i]["idx"] == i and preds[i]["label"] == r["label"]
         out = score(r["query"], r["context"], r["answer"], det_real)
         assert abs(out["prob"] - preds[i]["prob"]) <= PARITY_MAX_ABS, (i, out["prob"], preds[i]["prob"])
+
+
+# ---- explain_nli: per-sentence support for the demo's sentence-level check -------------------------
+
+EXPLAIN_KEYS = NLI_KEYS | {"sentences", "weakest_index"}
+
+
+def test_explain_nli_one_row_per_sentence(nli):
+    r = "The cat sat on the mat. A purple elephant flew over London yesterday."
+    out = inf.explain_nli(Q, C, r, nli)
+    assert set(out) == EXPLAIN_KEYS
+    row = {"query": Q, "context": C, "answer": r, "task": None}
+    p = prepare_row(row, nli.builder, include_question=False, stride=STRIDE, max_length=MAX_LENGTH, hyp_cap=HYP_CAP)
+    assert [s["text"] for s in out["sentences"]] == p["sentences"]
+    assert all(isinstance(s["support"], float) and 0.0 <= s["support"] <= 1.0 for s in out["sentences"])
+    assert out["n_pairs"] == n_pairs(p)
+
+
+def test_explain_nli_weakest_is_min_support_and_prob_is_one_minus_min(nli):
+    r = "The cat sat on the mat. A purple elephant flew over London yesterday."
+    out = inf.explain_nli(Q, C, r, nli)
+    supports = [s["support"] for s in out["sentences"]]
+    assert out["weakest_index"] == int(np.argmin(supports)) == 1      # the elephant sentence
+    assert out["prob"] == pytest.approx(1.0 - min(supports), abs=1e-12)
+    assert out["label"] == int(out["prob"] >= nli.threshold)
+
+
+def test_explain_nli_agrees_with_score_nli(nli):
+    for r in ["The cat sat on the mat.", "The cat sat on the mat. It was very happy about the dog outside.",
+              "A purple elephant flew over London yesterday."]:
+        a, b = score_nli(Q, C, r, nli), inf.explain_nli(Q, C, r, nli)
+        assert b["prob"] == pytest.approx(a["prob"], abs=1e-12)
+        assert (b["label"], b["threshold"], b["model_id"], b["n_pairs"]) == \
+               (a["label"], a["threshold"], a["model_id"], a["n_pairs"])
+
+
+def _nli_cached() -> bool:
+    from src.nli import MODEL_ID
+    cache = os.path.expanduser(os.environ.get("HF_HUB_CACHE", "~/.cache/huggingface/hub"))
+    return os.path.isdir(os.path.join(cache, "models--" + MODEL_ID.replace("/", "--")))
+
+
+@pytest.mark.skipif(not (os.environ.get("HD_SLOW") and _nli_cached()),
+                    reason="opt-in: HD_SLOW=1 and the Phase 6 NLI model in the local HF cache")
+def test_explain_nli_matches_score_nli_on_clinical_test_rows():
+    """Real NLI model: row score from score_nli == 1 - min(sentence support) from explain_nli (as score_prepared)."""
+    from utils.io import read_jsonl
+    real = inf.load_nli(device="cpu")
+    rows = [r for r in read_jsonl("data/clinical/test.jsonl") if r["source"] == "ragbench_pubmedqa"][:3]
+    assert len(rows) == 3
+    for r in rows:
+        a = score_nli(r["query"], r["context"], r["answer"], real)
+        b = inf.explain_nli(r["query"], r["context"], r["answer"], real)
+        assert a["prob"] == pytest.approx(1.0 - min(s["support"] for s in b["sentences"]), abs=1e-9)
+        assert a["prob"] == pytest.approx(b["prob"], abs=1e-9)

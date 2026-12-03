@@ -1,0 +1,66 @@
+{
+  "run": "run_seed44_20261126_011515",
+  "threshold": 0.1,
+  "source": "ragbench_pubmedqa",
+  "max_context_words": 250,
+  "pool_size": 158,
+  "note": "Examples 1 and 2 are correct by construction and do not represent accuracy; example 4 is a failure. Labels are RAGBench's (LLM-annotated). Rows from RAGBench (CC BY 4.0).",
+  "examples": [
+    {
+      "rule": 1,
+      "rule_text": "faithful (label 0), score < 0.1: lower-median score",
+      "n_candidates": 68,
+      "row_key": "79223a0c71fa2910a7c49820ccaa7ef7913c10ba#0",
+      "source": "ragbench_pubmedqa",
+      "group_id": "719a6dab8ea1ef6c500e60016f0a72a916c8596f",
+      "label": 0,
+      "label_text": "faithful",
+      "prob": 0.03098636120557785,
+      "question": "Infection prevention and control standards in assisted living facilities: are residents' needs being met?",
+      "context": "passage 1:Describe current state laws on assisted living admissions criteria, medical oversight, medication administration, vaccination requirements, and standards for infection control training.\n\npassage 2:Of the 50 states, 84% specify health-based admissions criteria to assisted living facilities; 60% require licensed health care professionals to oversee medical care; 88% specifically allow subcontracting with outside entities to provide routine medical services onsite; 64% address medication administration by assisted living facility staff; 54% specify requirements for some form of initial infection control training for all staff; 50% require reporting of disease outbreaks to the health department; 18% specify requirements to offer or require vaccines to staff; 30% specify requirements to offer or require vaccines to residents. Twelve states identified approximately 1600 outbreaks from 2010 to 2013, with influenza or norovirus infections predominating.\n\npassage 3:To assess the impact of a multifaceted educational intervention concerning treatment of infections in the nursing home setting.\n\npassage 4:Influenza vaccination coverage among nursing home residents has consistently been reported well below the Healthy People goals. We sought to determine if standing order programs (SOPs) in long-term care facilities are associated with greater influenza vaccination coverage among residents.\n\npassage 5:Assisted living facilities (ALFs) provide housing and care to persons unable to live independently, and who often have increasing medical needs. Disease outbreaks illustrate challenges of maintaining adequate resident protections in these facilities.",
+      "response": "Residents' needs in terms of infection prevention and control standards in assisted living facilities may not be fully met according to the provided context. Although some states do have requirements for initial infection control training for staff, only 54% specify this, indicating a potential gap in training for a significant portion of facilities. Additionally, while some states require reporting of disease outbreaks to the health department, only 50% have this requirement, suggesting that not all outbreaks may be properly reported and managed. The presence of approximately 1600 outbreaks in just 12 states from 2010 to 2013, with predominance of influenza or norovirus infections, highlights the existing challenges in maintaining adequate resident protections in assisted living facilities. Further efforts may be needed to ensure that infection prevention and control standards in these facilities effectively meet residents' needs."
+    },
+    {
+      "rule": 2,
+      "rule_text": "hallucinated (label 1), score >= 0.1: lower-median score",
+      "n_candidates": 43,
+      "row_key": "7a87c4e3de60440069ee8374dfc34c5959860d3b#0",
+      "source": "ragbench_pubmedqa",
+      "group_id": "174591e70c8b37df617731d5adcba51eab990a32",
+      "label": 1,
+      "label_text": "hallucinated",
+      "prob": 0.5119611024856567,
+      "question": "Is radiographic measurement of distal femoral torsion reliable?",
+      "context": "passage 1:Computed tomography measurements of the femoral and tibial torsion were evaluated in 21 lower extremities of 19 patients with primary bilateral gonarthrosis and compared with 14 lower extremities of eight normal individuals.\n\npassage 2:Distal femur torsion (DFT) is a crucial parameter in knee replacement surgery. The reference standard for measuring DFT is posterior condylar angle (PCA) measurement using computed tomography (CT). The objective of this study was to assess the feasibility and reliability of a radiographic PCA measurement method.\n\npassage 3:The degree of displacement of a fracture of the distal radius is an important factor which can be assessed using simple radiographic measurements. Our aim was to investigate the reliability and reproducibility of these measurements and to determine if they should be used clinically.\n\npassage 4:We constructed a high-definition femoral sawbones model in which osteotomies were performed at either the intertrochanteric region or femoral shaft. Transverse plane deformity was randomly introduced and CT-derived rotational profiles were constructed using three different CT methods. Accuracy and consistency of measurements of femoral rotation were calculated using p values and Fisher's exact test and intraclass correlation coefficients (ICCs).\n\npassage 5:60 patients (20 pertrochanteric fractures, 20 femoral neck fractures, 20 without fractures) were included. All patients had ap and lateral hip X-rays and measurement of BMD by Dual Energy X-ray Absorptiometry at different areas of the hip. The ap and lateral CTI was measured twice by four blinded observers and correlation between mean CTI and BMD was calculated.",
+      "response": "Based on the context provided, the reliability of radiographic measurement of distal femoral torsion (DFT) appears to be mixed:\n\n1. The first paragraph indicates that the reference standard for measuring DFT is the posterior condylar angle (PCA) measurement using computed tomography (CT). This suggests that radiographic measurement of DFT may not be as reliable as CT measurement.\n\n2. However, the second paragraph states that the objective of the study was to assess the feasibility and reliability of a radiographic PCA measurement method. This implies that radiographic measurement of DFT was being evaluated for its reliability.\n\n3. The fourth paragraph also mentions investigating the accuracy and consistency of measurements of femoral rotation using different CT methods, which suggests that radiographic measurement may not be as reliable as CT-based methods.\n\nOverall, the context provided suggests that the reliability of radiographic measurement of distal femoral torsion is still an open question, with some indications that CT-based measurement may be more reliable, but further research on the feasibility and reliability of radiographic DFT measurement is needed to draw a definitive conclusion."
+    },
+    {
+      "rule": 3,
+      "rule_text": "borderline: score closest to the threshold 0.1 with a gap of at least 0.005 (any label)",
+      "n_candidates": 151,
+      "row_key": "b1bd013111ec90358725887ea15604b2ddd95b94#0",
+      "source": "ragbench_pubmedqa",
+      "group_id": "b9924deeb5d8d4f005fd76eee1c0c2b25747523f",
+      "label": 0,
+      "label_text": "faithful",
+      "prob": 0.10507301241159439,
+      "question": "Lateral epicondylitis treatment by extensor carpi radialis fasciotomy and radial nerve decompression: is outcome influenced by the occupational disease compensation aspect?",
+      "context": "passage 1:Recognition as an occupational disease has a negative influence on the functional result of epicondylitis treated with aponeurotomy and neurolysis of the motor branch of the radial nerve.\n\npassage 2:We asked whether nonsurgical treatment of lateral epicondylitis compared with observation only or placebo provides (1) better overall improvement, (2) less need for escape interventions, (3) better outcome scores, and (4) improved grip strength at intermediate- to long-term followup.\n\npassage 3:Arthroscopic treatments for lateral epicondylitis including débridement of the extensor carpi radialis brevis (ECRB) origin (Baker technique) or resection of the radiocapitellar synovial plica reportedly improve symptoms. However the etiology of the disease and the role of the plica remain unclear.QUESTIONS/\n\npassage 4:Superficial radial nerve injury, incomplete release of the first extensor compartment, palmar subluxation of the tendons and painful scar are the main reasons for persistent pain and dysfunction after open release. We therefore asked whether the endoscopic release of the first extensor compartment is advantageous over the open release in terms of subjective pain and disability, complication and aesthetic appearance.\n\npassage 5:Twenty-eight patients (30 cases of epicondylitis) were operated between January 2007 and January 2008. There were nine men and 19 women whose mean age was 46.1 years. A preoperative EMG found anomalies in the deep posterior interosseous nerve in all cases. Patients were divided into two groups: one group of patients recognized as having an occupational disease and a group of patients whose disease was not considered occupation-related.",
+      "response": "Based on the provided context, the key findings related to the question are:\n\n1. Recognition as an occupational disease has a negative influence on the functional result of epicondylitis treated with aponeurotomy and neurolysis of the motor branch of the radial nerve.\n\n2. The study included two groups of patients: one group recognized as having an occupational disease, and another group whose disease was not considered occupation-related.\n\n3. The study aimed to investigate whether the occupational disease compensation aspect influenced the outcome of lateral epicondylitis treatment by extensor carpi radialis fasciotomy and radial nerve decompression.\n\nTherefore, the answer to the question is:\n\nYes, the outcome of lateral epicondylitis treatment by extensor carpi radialis fasciotomy and radial nerve decompression is influenced by the occupational disease compensation aspect. The provided context indicates that recognition as an occupational disease has a negative influence on the functional result of this surgical treatment for epicondylitis."
+    },
+    {
+      "rule": 4,
+      "rule_text": "model miss: hallucinated (label 1), score < 0.1: lower-median score",
+      "n_candidates": 9,
+      "row_key": "8f69af04d736c4d9845449b88751395761f1821e#0",
+      "source": "ragbench_pubmedqa",
+      "group_id": "cccd114d5d1d0f7083010eb92b278397c0c3684d",
+      "label": 1,
+      "label_text": "hallucinated",
+      "prob": 0.04636893793940544,
+      "question": "Thyroid dysfunction associated with increased low-density lipoprotein cholesterol in epileptic children treated with carbamazepine monotherapy: a causal relationship?",
+      "context": "passage 1:Lipid abnormalities and thyroid dysfunction have been reported in patients treated with antiepileptic drugs. The aim of this study was to evaluate prospectively the association between thyroid and lipid profile in children treated with carbamazepine (CBZ) monotherapy.\n\npassage 2:Thyroid function was evaluated in 18 epileptic children, previously reported with CBZ-induced changes in serum lipid profile, before and at 6, 12 and 24 months of CBZ monotherapy.\n\npassage 3:All children had normal thyroid function before the initiation of CBZ treatment. During CBZ therapy thyroid dysfunction, with increased thyrotropin (TSH) and decreased thyroxine (T4), free thyroxine (FT4) and triiodothyronine (T3) was found, while, significant association was revealed between serum low-density lipoprotein cholesterol (LDL-C) and TSH levels at 6 (r=0.469; p=0.043) and 12 (r=0.730; p=0.001) months of treatment.\n\npassage 4:To determine the risk of aggravation of juvenile myoclonic epilepsy in patients treated with carbamazepine and phenytoin.\n\npassage 5:We aimed to demonstrate the relationship between the valproate (VPA) treatment versus lipid and serum free fatty acids (FFAs) profiles to be the potential atherosclerosis risk factor in epileptic patients.",
+      "response": "Based on the provided context, there is a significant association between serum low-density lipoprotein cholesterol (LDL-C) levels and thyroid dysfunction in children treated with carbamazepine (CBZ) monotherapy. Thyroid dysfunction, characterized by increased thyrotropin (TSH) levels and decreased thyroxine (T4), free thyroxine (FT4), and triiodothyronine (T3) levels, was found during CBZ therapy. Additionally, there was a significant association between serum LDL-C levels and TSH levels at 6 and 12 months of treatment. This suggests a causal relationship between thyroid dysfunction and increased LDL-C levels in epileptic children treated with CBZ monotherapy."
+    }
+  ]
+}

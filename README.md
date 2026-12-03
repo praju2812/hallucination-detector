@@ -352,21 +352,25 @@ with its sha1 and every plotted value). Every plotted value is read from the com
 
 ## Demo and API
 
-A Gradio app serves one trained run (default: the seed 43 G run) and returns the probability that a response is
-hallucinated, the label at the run's validation-tuned threshold, and optionally the NLI score.
+The Clinical RAG Hallucination Checker (`app/app.py`, Gradio) serves the **G+C** detector, seed 44
+(`runs/run_seed44_20261126_011515`), the G+C seed with the best pooled clinical validation PR-AUC (0.5159), at that
+run's own threshold (0.10). It shows a verdict ("Not flagged" / "Flagged: likely hallucinated"), the hallucination
+score against the threshold, an optional sentence-level check with the NLI baseline, four example rows from the
+clean PubMedQA test set, and the checkpoint's test results read from `results/rq2/`. The score is not a calibrated
+probability.
 
 ```bash
 pip install -r requirements-app.txt
 ```
 
 ```bash
-python -m app.app --run-dir runs/run_seed43_20261121_000845
+python -m app.app
 ```
 
 Open http://127.0.0.1:7860. The run folder needs `config_snapshot.json`, `metrics.json` and `best.pt` (or pass
-the weights with `--checkpoint`, or a Hugging Face model repo with `--hub-repo`). The same endpoint is
-callable from Python (`gradio_client` is installed with gradio). The question, context and response below are
-illustrative input, not taken from the datasets:
+the weights with `--checkpoint`, or a Hugging Face model repo with `--hub-repo`). The `/score` endpoint is unchanged
+from the earlier demo and is callable from Python (`gradio_client` is installed with gradio). The question, context
+and response below are illustrative input, not taken from the datasets:
 
 ```python
 from gradio_client import Client
@@ -380,11 +384,12 @@ prob, label, details = client.predict(
     False,                                                            # also score with the NLI baseline
     api_name="/score",
 )
+# prob: hallucination score between 0 and 1
 # details: {"prob", "label", "threshold", "model_id"} (plus "nli" when requested)
 ```
 
-Deployment to a Hugging Face Space is described in [app/README.md](app/README.md). This is a research
-prototype, not a clinical tool.
+The example rule, the four row ids and deployment to a Hugging Face Space are in [app/README.md](app/README.md).
+This is a research prototype, not a clinical tool.
 
 ## Testing
 

@@ -272,4 +272,31 @@ def score_nli(question: str, context: str, response: str, nli: NLIScorer) -> dic
         "model_id": nli.model_id,
         "n_pairs": n_pairs(prepared),
     }
-    
+
+
+def explain_nli(question: str, context: str, response: str, nli: NLIScorer) -> dict:
+    """The NLI baseline's per-sentence view of one request, for the demo's sentence-level check.
+
+    Same pipeline and settings as score_nli (prepare_row + score_prepared, Phase 6 STRIDE / MAX_LENGTH / HYP_CAP,
+    response-only hypothesis); nothing is recomputed differently. score_prepared already returns
+    "sentence_support" (max P(entailment) over context windows, per sentence); this only keeps it.
+    Output: score_nli's keys (prob, label, threshold, model_id, n_pairs) plus
+            "sentences": [{"text": str, "support": float}, ...] in response order,
+            "weakest_index": index of the least supported sentence (first one on ties).
+    prob = 1 - min(support) (src.nli.aggregate_support + hallucination_score), so it equals score_nli's prob.
+    """
+    row = {"query": question, "context": context, "answer": response, "task": "qa"}
+    prepared = prepare_row(row, nli.builder, False, STRIDE, MAX_LENGTH, HYP_CAP)
+    results, _ = score_prepared([prepared], nli.model, nli.builder, nli.ent_idx, NLI_PAIR_BATCH, nli.device)
+    res = results[0]
+    supports = [float(x) for x in res["sentence_support"]]
+    prob = float(res["prob"])
+    return {
+        "prob": prob,
+        "label": int(prob >= nli.threshold),
+        "threshold": nli.threshold,
+        "model_id": nli.model_id,
+        "n_pairs": n_pairs(prepared),
+        "sentences": [{"text": t, "support": sp} for t, sp in zip(prepared["sentences"], supports)],
+        "weakest_index": min(range(len(supports)), key=supports.__getitem__),
+    }
