@@ -78,6 +78,14 @@ CSS = """
 .hc-scale span {position: absolute; top: 0; white-space: nowrap;}
 .hc-disclaimer {border-left: 4px solid #c2410c; padding: 8px 12px; background: rgba(194, 65, 12, 0.10);
                 border-radius: 6px; color: var(--body-text-color);}
+.hc-note {margin: 8px 2px 0; font-size: 0.92rem; color: var(--body-text-color);}
+.hc-example {white-space: normal !important; line-height: 1.3 !important; text-align: center;
+              font-weight: 500 !important; font-size: 0.95rem !important;}
+/* sentence-level checkbox: a darker box and text in light mode, a lighter box in dark mode */
+.hc-explain {border: 1px solid var(--border-color-primary); border-radius: 8px;}
+.hc-explain input[type="checkbox"] {border: 2px solid #374151 !important; width: 18px; height: 18px;}
+.hc-explain label span, .hc-explain .info-text {color: var(--body-text-color) !important; opacity: 1;}
+.dark .hc-explain input[type="checkbox"] {border-color: #d1d5db !important;}
 @media (max-width: 768px) { .hc-verdict .hc-title {font-size: 1.1rem;} }
 """
 
@@ -206,6 +214,15 @@ def verdict_html(prob: float, threshold: float) -> str:
             f'<div><div class="hc-title">{title}</div><div class="hc-sub">{sub}</div></div></div>')
 
 
+THRESHOLD_NOTE = ("The threshold is set low to catch more hallucinations, so some faithful answers are "
+                  "flagged too.")
+
+
+def result_verdict_html(prob: float, threshold: float) -> str:
+    """The verdict card plus the one-sentence note on what the low threshold means."""
+    return verdict_html(prob, threshold) + f'<p class="hc-note">{THRESHOLD_NOTE}</p>'
+
+
 def empty_verdict_html() -> str:
     return ('<div class="hc-verdict hc-empty" role="status"><span class="hc-icon" aria-hidden="true">&#8230;</span>'
             '<div><div class="hc-title">No result yet</div>'
@@ -296,7 +313,7 @@ def make_check(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
         except ValueError as e:
             raise gr.Error(f"Cannot check this input: {e}") from e
         prob = float(out["prob"])
-        res = {"verdict": verdict_html(prob, info.threshold), "bar": score_bar_html(prob, info.threshold),
+        res = {"verdict": result_verdict_html(prob, info.threshold), "bar": score_bar_html(prob, info.threshold),
                "sentence": score_sentence(prob, info), "timing": f"Checked in {ms:.0f} ms on {detector.device}.",
                "trim_note": trim_note(n_tokens, detector.collator.max_length), "sentences": [], "nli_note": ""}
         if explain:
@@ -342,23 +359,59 @@ def _fmt_metrics_row(name: str, m: dict) -> str:
             f"{m['f1']:.3f} | {m['n']:,} ({m['n_pos']:,}) |")
 
 
+# training file -> (group, sources it holds); the plain-language training sentence is built from the snapshot
+TRAIN_FILE_SOURCES = {
+    "data/unified_v2/train.jsonl": ("general", ["ragtruth", "halueval"]),
+    "data/clinical/train.jsonl.gz": ("clinical", ["ragbench_pubmedqa", "ragbench_covidqa", "medhallu"]),
+}
+
+
+def _and_list(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def training_sentence(train_paths: list[str]) -> str:
+    """e.g. "Trained on RAGTruth and HaluEval (general) plus PubMedQA, CovidQA and MedHallu (clinical)"."""
+    parts = []
+    for p in train_paths:
+        if p not in TRAIN_FILE_SOURCES:
+            raise ValueError(f"unknown training file {p!r}: add it to TRAIN_FILE_SOURCES")
+        group, sources = TRAIN_FILE_SOURCES[p]
+        parts.append(f"{_and_list([SOURCE_NAMES[x] for x in sources])} ({group})")
+    return "Trained on " + " plus ".join(parts)
+
+
+def technical_markdown(detector, info: RunInfo) -> str:
+    snap = detector.snapshot
+    train = snap["config"]["data"]["train_path"]
+    train = train if isinstance(train, list) else [train]
+    lines = [f"- Run `{detector.model_id}`, git `{snap.get('git_sha')}`.",
+             f"- Training files: {', '.join(f'`{p}`' for p in train)}.",
+             "- Threshold and tuned-on sources: the run's `metrics.json`; selection PR-AUC: its `val_history.json`."]
+    if info.results_path:
+        lines.append(f"- Test results: `{info.results_path}`.")
+    return "\n".join(lines + ["", describe_model(detector)])
+
+
 def about_markdown(detector, info: RunInfo) -> str:
     snap = detector.snapshot
     cfg = snap["config"]
     who = f"{snap['experiment']}, seed {snap.get('seed')}, single run"
     train = cfg["data"]["train_path"]
     train = train if isinstance(train, list) else [train]
+    backbone = cfg["model"]["name"].split("/")[-1]
+    where = f"pooled {source_list(info.tuned_on)}" if len(info.tuned_on) > 1 else source_list(info.tuned_on)
     lines = [
         "### Model",
-        f"- Fine-tuned `{cfg['model']['name']}` cross-encoder, experiment **{snap['experiment']}** "
-        f"(general + clinical training data), seed {snap.get('seed')}, git `{snap.get('git_sha')}`.",
-        f"- Training data: {', '.join(f'`{p}`' for p in train)}.",
-        f"- Threshold **{info.threshold:.2f}**, tuned on {source_list(info.tuned_on)} validation rows "
-        f"(this run's `metrics.json`).",
+        f"- A fine-tuned {backbone} classifier that reads the question, context and response together "
+        f"(experiment {snap['experiment']}, seed {snap.get('seed')}).",
+        f"- {training_sentence(train)}.",
+        f"- Flags responses scoring **{info.threshold:.2f}** or above; the threshold was tuned on {where} "
+        f"validation data.",
     ]
     if info.val_pr_auc is not None:
-        lines.append(f"- Chosen among the G+C seeds by pooled clinical validation PR-AUC "
-                     f"(this seed: {info.val_pr_auc:.4f}).")
+        lines.append(f"- This seed was chosen among the G+C seeds for the best clinical validation PR-AUC "
+                     f"({info.val_pr_auc:.4f}).")
     lines += ["", f"### Test results: this checkpoint ({who})", ""]
     if info.results:
         lines += ["| Test set (clean) | PR-AUC | AUROC | F1 at threshold | rows (hallucinated) |",
@@ -368,8 +421,7 @@ def about_markdown(detector, info: RunInfo) -> str:
                 lines.append(_fmt_metrics_row(SOURCE_NAMES[s], info.results["test"][s]))
         if "ragtruth" in info.results.get("general", {}):
             lines.append(_fmt_metrics_row("RAGTruth (general)", info.results["general"]["ragtruth"]))
-        lines += ["", f"Source: `{info.results_path}`. PR-AUC is the main measure; compare it with the prevalence "
-                      "(the PR-AUC of random guessing)."]
+        lines += ["", "PR-AUC is the main measure; compare it with the prevalence (the PR-AUC of random guessing)."]
     else:
         lines.append("_Test results file not found on this server._")
     lines += ["", "Reported results are mean ± SD over 3 seeds: see results/rq2.md.", "", "### Limitations"]
@@ -383,10 +435,25 @@ def about_markdown(detector, info: RunInfo) -> str:
         f"- CovidQA is small{cov_txt}: its numbers are uncertain.",
         "- Labels are partly LLM-annotated (RAGBench), so some reference labels may themselves be wrong.",
         "- Inputs longer than 1,024 tokens are trimmed; text past the cut is not checked.",
-        "", "<details><summary>Technical details (from the run's config snapshot)</summary>", "",
-        describe_model(detector), "", "</details>",
+        "", "<details><summary>Technical details</summary>", "",
+        technical_markdown(detector, info), "", "</details>",
     ]
     return "\n".join(lines)
+
+
+WHATS_NEXT = [
+    "Span-level highlighting: marking the exact unsupported words, not only a score for the whole response.",
+    "Longer inputs: splitting long contexts into parts instead of trimming them at 1,024 tokens.",
+    "Calibrated probabilities: turning the raw score into a probability that matches observed error rates.",
+    "Pipeline monitoring: running the checker as a step inside a RAG pipeline to flag answers as they are produced.",
+    "Batch scoring: checking many responses at once from a CSV file.",
+    "Human-labelled evaluation: testing on clinical data labelled by people, including clinical notes.",
+]
+
+
+def whats_next_markdown() -> str:
+    return ("Possible future work, not built in this prototype.\n\n"
+            + "\n".join(f"- {x}" for x in WHATS_NEXT))
 
 
 def api_markdown(info: RunInfo) -> str:
@@ -450,6 +517,16 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
             with gr.Tab("Check a response"):
                 with gr.Row(equal_height=False):
                     with gr.Column(scale=1, min_width=320):
+                        ex_btns = []
+                        if examples:
+                            gr.Markdown("**Try an example** (clean PubMedQA test rows from RAGBench; "
+                                        "labels are RAGBench's)")
+                            for start in range(0, len(examples), 2):
+                                with gr.Row(equal_height=True):
+                                    for i in range(start, min(start + 2, len(examples))):
+                                        ex_btns.append(gr.Button(example_label(i, examples[i]),
+                                                                 variant="secondary", min_width=140,
+                                                                 elem_classes="hc-example"))
                         question = gr.Textbox(label="Question", lines=2, max_lines=4,
                                               info="What the user asked.",
                                               placeholder="e.g. Does drug X reduce mortality in sepsis?")
@@ -461,16 +538,11 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
                                               placeholder="Paste the answer to check here.")
                         explain = gr.Checkbox(label="Explain with sentence-level check",
                                               info="Runs a separate NLI model on each sentence (slower).",
-                                              value=False, visible=get_nli is not None)
+                                              value=False, visible=get_nli is not None,
+                                              elem_classes="hc-explain")
                         with gr.Row():
                             run_btn = gr.Button("Check response", variant="primary")
                             clear_btn = gr.Button("Clear", variant="secondary")
-                        ex_btns = []
-                        if examples:
-                            gr.Markdown("**Try an example** (clean PubMedQA test rows from RAGBench; "
-                                        "labels are RAGBench's)")
-                            for i, e in enumerate(examples):
-                                ex_btns.append(gr.Button(example_label(i, e), size="sm"))
 
                     with gr.Column(scale=1, min_width=320):
                         gr.Markdown("### Result")
@@ -486,6 +558,8 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
 
                 with gr.Accordion("About this model", open=False):
                     gr.Markdown(about_markdown(detector, info))
+                with gr.Accordion("What's next (planned, not built)", open=False):
+                    gr.Markdown(whats_next_markdown())
 
             with gr.Tab("Use the API"):
                 gr.Markdown(api_markdown(info))

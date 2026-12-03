@@ -34,12 +34,16 @@ environment variables listed in `app/app.py`); `HD_DISABLE_NLI=1` hides the sent
 
 ## Page
 
-- Verdict: "Not flagged" or "Flagged: likely hallucinated" (icon and text), the score on a bar against the
-  threshold, one sentence explaining the threshold, and the time taken.
+- Example buttons (2x2) above the input fields.
+- Verdict: "Not flagged" or "Flagged: likely hallucinated" (icon and text), a note that the low threshold also
+  flags some faithful answers, the score on a bar against the threshold, one sentence explaining the threshold,
+  and the time taken.
 - "Explain with sentence-level check": runs the Phase 6 NLI baseline (`src.inference.explain_nli`, a separate
   model) and lists each response sentence with its support; the weakest sentence decides the NLI verdict.
 - Inputs over 1,024 tokens are trimmed as in training (`fit_first`); the page says so.
-- "About this model": model, training data, threshold source, this checkpoint's clean test results, limitations.
+- "About this model" (closed by default): model and training data in plain language, threshold source, this
+  checkpoint's clean test results, limitations; file paths, git SHA and the results file under "Technical details".
+- "What's next (planned, not built)" (closed by default): possible future work.
 - "Use the API": the `gradio_client` call and the input/output schema.
 
 ## Examples
@@ -50,7 +54,8 @@ was fixed before looking at the rows and uses seed 44's saved test predictions (
 - Pool: clean clinical test rows (`data/clinical/test.jsonl`) from PubMedQA with a context under 250 words (158 rows).
 - Rule 1: label faithful, score below the threshold; the lower-median score.
 - Rule 2: label hallucinated, score at or above the threshold; the lower-median score.
-- Rule 3: the score closest to the threshold (any label).
+- Rule 3: the score closest to the threshold with |score - threshold| >= 0.005 (any label). The margin keeps the
+  pick clearly on one side, so small score differences between devices cannot flip its verdict.
 - Rule 4: label hallucinated, score below the threshold (a miss); the lower-median score.
 - Rules run in order; each excludes rows already picked. Ties break on `row_key`. If a rule finds no row the
   script stops; the source and word limit are never relaxed.
@@ -59,11 +64,12 @@ was fixed before looking at the rows and uses seed 44's saved test predictions (
 |---|---|---|---|---|---|
 | 1 | faithful, not flagged | `79223a0c71fa2910a7c49820ccaa7ef7913c10ba#0` | 105 | faithful | 0.0310 |
 | 2 | hallucinated, flagged | `7a87c4e3de60440069ee8374dfc34c5959860d3b#0` | 422 | hallucinated | 0.5120 |
-| 3 | near the threshold | `f2ba892b57a98303648b703325aaf24a64ed04d3#0` | 149 | faithful | 0.1000 (just above: flagged) |
+| 3 | near the threshold | `b1bd013111ec90358725887ea15604b2ddd95b94#0` | 427 | faithful | 0.1051 (flagged) |
 | 4 | a miss | `8f69af04d736c4d9845449b88751395761f1821e#0` | 208 | hallucinated | 0.0464 |
 
 Examples 1 and 2 are correct by construction: they do not represent the model's accuracy. Example 4 is a
-failure (a hallucination the model does not flag); example 3 is a false positive by a margin of 0.000004.
+failure (a hallucination the model does not flag); example 3 is a faithful answer that is flagged (a false
+positive), which the low threshold makes more likely.
 For accuracy, see the test results under "About this model" and `results/rq2.md`.
 
 The labels are RAGBench's, which come from an LLM annotator, so they can themselves be wrong. The example rows are

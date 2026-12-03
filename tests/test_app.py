@@ -238,10 +238,57 @@ def test_about_reads_numbers_from_results_file(info):
         assert name in md
     assert "this checkpoint (G+C, seed 44, single run)" in md
     assert "Reported results are mean ± SD over 3 seeds: see results/rq2.md." in md
-    assert "answerdotai/ModernBERT-base" in md and "data/clinical/train.jsonl.gz" in md
     assert "0.10" in md and "0.5159" in md
     assert "same generation pipeline" in md and "abstract conclusions" in md and "LLM-annotated" in md
     assert "length artefact" not in md
+
+
+def test_about_main_view_is_plain_language(info):
+    md = appmod.about_markdown(FakeDetector(), info)
+    main, tech = md.split("<details>", 1)
+    assert ("Trained on RAGTruth and HaluEval (general) plus PubMedQA, CovidQA and MedHallu (clinical)") in main
+    for jargon in ["data/", ".json", "525c33c", "results/rq2/run", "`"]:
+        assert jargon not in main, jargon
+    assert "Technical details" in tech
+    for detail in ["data/unified_v2/train.jsonl", "data/clinical/train.jsonl.gz", "525c33c", "res.json",
+                   "answerdotai/ModernBERT-base"]:
+        assert detail in tech, detail
+
+
+def test_training_sentence_from_snapshot_paths():
+    assert appmod.training_sentence(["data/clinical/train.jsonl.gz"]) == \
+        "Trained on PubMedQA, CovidQA and MedHallu (clinical)"
+    with pytest.raises(ValueError):
+        appmod.training_sentence(["data/other/train.jsonl"])
+
+
+def test_about_and_whats_next_accordions_start_closed(info):
+    cfg = build(info).config
+    acc = {c["props"].get("label"): c["props"].get("open") for c in cfg["components"] if c.get("type") == "accordion"}
+    assert acc == {"About this model": False, "What's next (planned, not built)": False}
+
+
+def test_whats_next_items_are_future_work_without_dates():
+    md = appmod.whats_next_markdown()
+    for k in ["Span-level highlighting", "splitting long contexts", "Calibrated probabilities", "RAG pipeline",
+              "CSV file", "clinical notes"]:
+        assert k in md, k
+    assert "not built" in md
+    assert not re.search(r"\b20\d\d\b|\bwill\b|\bsoon\b", md, re.I)
+
+
+def test_examples_come_before_the_input_fields_in_a_2x2_grid(info, examples):
+    cfg = build(info, examples=examples).config
+    comps = cfg["components"]
+    order = [c["props"].get("label") or c["props"].get("value") for c in comps]
+    first_ex = next(i for i, c in enumerate(comps) if c.get("type") == "button"
+                    and "RAGBench label" in str(c["props"].get("value")))
+    question = next(i for i, c in enumerate(comps) if c["props"].get("label") == "Question"
+                    and c["props"].get("visible") is not False)
+    assert first_ex < question, order
+    ex = [c for c in comps if c.get("type") == "button" and "RAGBench label" in str(c["props"].get("value"))]
+    assert len(ex) == 4 and all(c["props"].get("variant") == "secondary" for c in ex)
+    assert all(c["props"].get("size") in (None, "md", "lg") for c in ex)
 
 
 # ---- result column wording ------------------------------------------------------------------------
@@ -286,6 +333,8 @@ def test_check_result_column(info):
     assert out["trim_note"] == ""
     for k in ("verdict", "bar", "sentence", "timing"):
         assert not BANNED.search(out[k]), k
+    assert ("The threshold is set low to catch more hallucinations, so some faithful answers are flagged too."
+            in out["verdict"])
 
 
 # ---- input checks ---------------------------------------------------------------------------------
