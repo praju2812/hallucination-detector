@@ -34,15 +34,20 @@ environment variables listed in `app/app.py`); `HD_DISABLE_NLI=1` hides the sent
 
 ## Page
 
-- Example buttons (2x2) above the input fields.
+- Example buttons (2x2) above the input fields, named by what each shows ("1 · Faithful answer, correctly
+  cleared", ..., "4 · Hallucinated answer, missed"; worded from the RAGBench label and the saved score). After an
+  example is checked, a line under the verdict gives its RAGBench label and whether the checker agrees; editing
+  any field removes it.
 - Verdict: "Not flagged" or "Flagged: likely hallucinated" (icon and text), a note that the low threshold also
   flags some faithful answers, the score on a bar against the threshold, one sentence explaining the threshold,
   and the time taken.
-- "Explain with sentence-level check": runs the Phase 6 NLI baseline (`src.inference.explain_nli`, a separate
-  model) and lists each response sentence with its support; the weakest sentence decides the NLI verdict.
+- "Explain with sentence-level check": runs a separate sentence-checking model (the Phase 6 NLI baseline,
+  `src.inference.explain_nli`) and shows a table with one row per response sentence (support 0-1, note, sentence);
+  the weakest sentence, which decides the NLI verdict, is highlighted and labelled "weakest".
 - Inputs over 1,024 tokens are trimmed as in training (`fit_first`); the page says so.
 - "About this model" (closed by default): model and training data in plain language, threshold source, this
-  checkpoint's clean test results, limitations; file paths, git SHA and the results file under "Technical details".
+  checkpoint's clean test results, limitations; file paths, git SHA, the results file and the NLI model id under
+  "Technical details".
 - "What's next (planned, not built)" (closed by default): possible future work.
 - "Use the API": the `gradio_client` call and the input/output schema.
 
@@ -62,10 +67,10 @@ was fixed before looking at the rows and uses seed 44's saved test predictions (
 
 | example | rule | row_key | line in `data/clinical/test.jsonl` | RAGBench label | saved score |
 |---|---|---|---|---|---|
-| 1 | faithful, not flagged | `79223a0c71fa2910a7c49820ccaa7ef7913c10ba#0` | 105 | faithful | 0.0310 |
-| 2 | hallucinated, flagged | `7a87c4e3de60440069ee8374dfc34c5959860d3b#0` | 422 | hallucinated | 0.5120 |
-| 3 | near the threshold | `b1bd013111ec90358725887ea15604b2ddd95b94#0` | 427 | faithful | 0.1051 (flagged) |
-| 4 | a miss | `8f69af04d736c4d9845449b88751395761f1821e#0` | 208 | hallucinated | 0.0464 |
+| 1 | faithful answer, correctly cleared | `79223a0c71fa2910a7c49820ccaa7ef7913c10ba#0` | 105 | faithful | 0.0310 |
+| 2 | hallucinated answer, correctly flagged | `7a87c4e3de60440069ee8374dfc34c5959860d3b#0` | 422 | hallucinated | 0.5120 |
+| 3 | faithful answer, flagged by mistake (closest to the threshold, gap >= 0.005) | `b1bd013111ec90358725887ea15604b2ddd95b94#0` | 427 | faithful | 0.1051 (flagged) |
+| 4 | hallucinated answer, missed | `8f69af04d736c4d9845449b88751395761f1821e#0` | 208 | hallucinated | 0.0464 |
 
 Examples 1 and 2 are correct by construction: they do not represent the model's accuracy. Example 4 is a
 failure (a hallucination the model does not flag); example 3 is a faithful answer that is flagged (a false

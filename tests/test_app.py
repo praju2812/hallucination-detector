@@ -282,11 +282,11 @@ def test_examples_come_before_the_input_fields_in_a_2x2_grid(info, examples):
     comps = cfg["components"]
     order = [c["props"].get("label") or c["props"].get("value") for c in comps]
     first_ex = next(i for i, c in enumerate(comps) if c.get("type") == "button"
-                    and "RAGBench label" in str(c["props"].get("value")))
+                    and re.match(r"^\d · ", str(c["props"].get("value"))))
     question = next(i for i, c in enumerate(comps) if c["props"].get("label") == "Question"
                     and c["props"].get("visible") is not False)
     assert first_ex < question, order
-    ex = [c for c in comps if c.get("type") == "button" and "RAGBench label" in str(c["props"].get("value"))]
+    ex = [c for c in comps if c.get("type") == "button" and re.match(r"^\d · ", str(c["props"].get("value")))]
     assert len(ex) == 4 and all(c["props"].get("variant") == "secondary" for c in ex)
     assert all(c["props"].get("size") in (None, "md", "lg") for c in ex)
 
@@ -366,10 +366,35 @@ def test_explanation_one_row_per_sentence_and_weakest(info):
                               score_fn=fake_score, explain_fn=fake_explain)
     out = check("q", "ctx", "First claim. Second claim. Third claim.", True)
     rows = out["sentences"]
-    assert len(rows) == 3 and [r[1] for r in rows] == ["First claim.", "Second claim.", "Third claim."]
-    assert [("weakest" in r[3]) for r in rows] == [False, False, True]
-    assert NLI_MODEL_ID in out["nli_note"] and "separate model" in out["nli_note"].lower()
+    assert len(rows) == 3 and [r[3] for r in rows] == ["First claim.", "Second claim.", "Third claim."]
+    assert [("weakest" in r[2]) for r in rows] == [False, False, True]
+    assert "a separate sentence-checking model (NLI)" in out["nli_note"]
+    assert NLI_MODEL_ID not in out["nli_note"]
     assert calls == [1]
+
+
+def test_ui_handler_returns_one_table_row_per_sentence_with_weakest_highlighted(info, examples):
+    check = appmod.make_check(FakeDetector(), info, get_nli=lambda: "NLI", score_fn=fake_score,
+                              explain_fn=fake_explain)
+    ui_check = appmod.make_ui_check(check, info, examples)
+    out = ui_check("q", "ctx", "First claim. Second claim. Third claim.", True, None)
+    assert len(out) == len(appmod.UI_OUTPUT_NAMES)
+    table = dict(zip(appmod.UI_OUTPUT_NAMES, out))["table"]
+    assert table["visible"] is True
+    df = table["value"].data                                  # pandas Styler -> the rows shown
+    assert list(df.columns) == appmod.SENTENCE_HEADERS
+    assert df["Sentence"].tolist() == ["First claim.", "Second claim.", "Third claim."]
+    assert all(0.0 <= v <= 1.0 for v in df["Support (0-1)"])
+    styled = table["value"].to_html()
+    assert styled.count(appmod.WEAKEST_BG) >= 1               # the weakest row has a background colour
+    assert df["Note"].tolist()[2].startswith("weakest")
+
+
+def test_ui_handler_hides_table_when_box_unticked(info, examples):
+    check = appmod.make_check(FakeDetector(), info, get_nli=lambda: "NLI", score_fn=fake_score,
+                              explain_fn=fake_explain)
+    out = dict(zip(appmod.UI_OUTPUT_NAMES, appmod.make_ui_check(check, info, examples)("q", "c", "One.", False, None)))
+    assert out["table"]["visible"] is False
 
 
 def test_explanation_off_does_not_load_nli(info):
@@ -386,8 +411,16 @@ def test_explanation_requested_but_disabled(info):
         check("q", "ctx", "One.", True)
 
 
-def test_nli_note_uses_model_id():
-    assert NLI_MODEL_ID in appmod.nli_note()
+def test_nli_model_id_is_in_technical_details_only(info):
+    assert NLI_MODEL_ID not in appmod.nli_note()
+    main, tech = appmod.about_markdown(FakeDetector(), info).split("<details>", 1)
+    assert NLI_MODEL_ID in tech and NLI_MODEL_ID not in main
+
+
+def test_timing_has_no_device(info):
+    check = appmod.make_check(FakeDetector(), info, None, score_fn=fake_score, explain_fn=fake_explain)
+    t = check("q", "c", "r", False)["timing"]
+    assert re.fullmatch(r"Checked in \d+ ms\.", t), t
 
 
 # ---- examples -------------------------------------------------------------------------------------
@@ -402,9 +435,49 @@ def test_examples_file_has_four_pubmedqa_rows(examples):
 
 
 def test_example_button_labels(examples):
-    labels = [appmod.example_label(i, e) for i, e in enumerate(examples)]
-    assert "RAGBench label: faithful" in labels[0] and "RAGBench label: hallucinated" in labels[1]
-    assert all("true label" not in lab.lower() for lab in labels)
+    labels = [appmod.example_label(i, e, THR) for i, e in enumerate(examples)]
+    assert labels == ["1 · Faithful answer, correctly cleared", "2 · Hallucinated answer, correctly flagged",
+                      "3 · Faithful answer, flagged by mistake", "4 · Hallucinated answer, missed"]
+
+
+@pytest.mark.parametrize("label,prob,kind", [(0, 0.05, "Faithful answer, correctly cleared"),
+                                             (1, 0.5, "Hallucinated answer, correctly flagged"),
+                                             (0, 0.10, "Faithful answer, flagged by mistake"),
+                                             (1, 0.09, "Hallucinated answer, missed")])
+def test_example_kind_from_label_and_saved_score(label, prob, kind):
+    assert appmod.example_label(0, {"label": label, "prob": prob}, THR) == f"1 · {kind}"
+
+
+@pytest.mark.parametrize("label,prob,line", [
+    (1, 0.5, "RAGBench label: hallucinated. The checker agrees."),
+    (1, 0.05, "RAGBench label: hallucinated. The checker disagrees."),
+    (0, 0.05, "RAGBench label: faithful. The checker agrees."),
+    (0, 0.5, "RAGBench label: faithful. The checker disagrees.")])
+def test_example_line(label, prob, line):
+    assert appmod.example_line(label, prob, THR) == line
+
+
+def test_example_line_only_for_loaded_examples(info, examples):
+    check = appmod.make_check(FakeDetector(), info, None, score_fn=fake_score_at(0.5), explain_fn=fake_explain)
+    ui_check = appmod.make_ui_check(check, info, examples)
+    with_ex = dict(zip(appmod.UI_OUTPUT_NAMES, ui_check(*appmod.example_fields(examples, 1), False, 1)))
+    assert with_ex["example_line"] == "RAGBench label: hallucinated. The checker agrees."
+    without = dict(zip(appmod.UI_OUTPUT_NAMES, ui_check("q", "c", "r", False, None)))
+    assert without["example_line"] == ""
+
+
+def test_editing_an_input_forgets_the_example(info, examples):
+    q, c, r = appmod.example_fields(examples, 2)
+    assert appmod.forget_if_edited(examples, q, c, r, 2)[0] == 2            # loading the example keeps it
+    assert appmod.forget_if_edited(examples, q + " edited", c, r, 2) == (None, "")
+    assert appmod.forget_if_edited(examples, q, c, r + "!", 2) == (None, "")
+    assert appmod.forget_if_edited(examples, "q", "c", "r", None) == (None, "")
+    cfg = build(info, examples=examples).config
+    text_ids = {c["id"] for c in cfg["components"] if c.get("type") == "textbox" and c["props"].get("info")
+                and c["props"].get("label") in ("Question", "Retrieved context", "Response")}
+    assert len(text_ids) == 3                                 # the visible fields, not the hidden /score ones
+    change_targets = {t[0] for d in cfg["dependencies"] for t in d["targets"] if t[1] == "change"}
+    assert text_ids <= change_targets
 
 
 def test_examples_load_and_score(info, examples):

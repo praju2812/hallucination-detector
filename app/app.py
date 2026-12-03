@@ -79,6 +79,12 @@ CSS = """
 .hc-disclaimer {border-left: 4px solid #c2410c; padding: 8px 12px; background: rgba(194, 65, 12, 0.10);
                 border-radius: 6px; color: var(--body-text-color);}
 .hc-note {margin: 8px 2px 0; font-size: 0.92rem; color: var(--body-text-color);}
+.hc-example-line p {margin: 4px 2px 0; font-weight: 600;}
+.hc-sentences [role="gridcell"], .hc-sentences [role="gridcell"] *, .hc-sentences [role="columnheader"] *
+    {font-family: var(--font) !important;}
+/* break only between words: numbers and notes never split mid-word on a phone */
+.hc-sentences [role="gridcell"], .hc-sentences [role="gridcell"] *, .hc-sentences [role="columnheader"] *
+    {word-break: normal !important; overflow-wrap: normal !important; hyphens: none !important;}
 .hc-example {white-space: normal !important; line-height: 1.3 !important; text-align: center;
               font-weight: 500 !important; font-size: 0.95rem !important;}
 /* sentence-level checkbox: a darker box and text in light mode, a lighter box in dark mode */
@@ -279,9 +285,9 @@ def check_inputs(question: str, context: str, response: str) -> None:
 # ---- sentence-level explanation -----------------------------------------------------------------
 
 def nli_note() -> str:
-    return (f"This sentence-level check uses a separate model, the zero-shot NLI baseline `{NLI_MODEL_ID}`, "
-            "not the checker above. Support is how strongly the context entails each sentence (0 to 1). "
-            "It can disagree with the main verdict, and it is slow on a CPU.")
+    return ("This sentence-level check uses a separate sentence-checking model (NLI), not the checker above. "
+            "Support is how strongly the context backs each sentence (0 to 1); the weakest sentence is "
+            "highlighted. It can disagree with the main verdict, and it is slow on a CPU.")
 
 
 def sentence_rows(explained: dict) -> list[list]:
@@ -290,11 +296,23 @@ def sentence_rows(explained: dict) -> list[list]:
         weak = i == explained["weakest_index"]
         low = (1.0 - s["support"]) >= explained["threshold"]
         note = "; ".join(x for x in ["weakest" if weak else "", "low support" if low else ""] if x)
-        rows.append([i + 1, s["text"], round(s["support"], 3), note])
+        rows.append([i + 1, round(s["support"], 3), note, s["text"]])
     return rows
 
 
-SENTENCE_HEADERS = ["#", "Sentence", "Support (0-1)", "Note"]
+SENTENCE_HEADERS = ["#", "Support (0-1)", "Note", "Sentence"]   # numbers first: visible on a phone
+WEAKEST_BG = "rgba(194, 65, 12, 0.22)"     # same orange as "flagged"; translucent so it reads in light and dark
+
+
+def sentence_table(rows: list[list], weakest_index: int | None):
+    """The rows as a pandas Styler with the weakest sentence's row highlighted (Gradio renders the styles)."""
+    import pandas as pd
+    df = pd.DataFrame(rows, columns=SENTENCE_HEADERS)
+    hl = f"background-color: {WEAKEST_BG}; font-weight: 600"
+
+    def style_row(row):
+        return [hl if row.name == weakest_index else "" for _ in row]
+    return df.style.apply(style_row, axis=1).format({"Support (0-1)": "{:.3f}"})
 
 
 def make_check(detector, info: RunInfo, get_nli: Callable[[], object] | None, score_fn=score,
@@ -313,12 +331,14 @@ def make_check(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
         except ValueError as e:
             raise gr.Error(f"Cannot check this input: {e}") from e
         prob = float(out["prob"])
-        res = {"verdict": result_verdict_html(prob, info.threshold), "bar": score_bar_html(prob, info.threshold),
-               "sentence": score_sentence(prob, info), "timing": f"Checked in {ms:.0f} ms on {detector.device}.",
+        res = {"prob": prob, "verdict": result_verdict_html(prob, info.threshold), "bar": score_bar_html(prob, info.threshold),
+               "sentence": score_sentence(prob, info), "timing": f"Checked in {ms:.0f} ms.",
                "trim_note": trim_note(n_tokens, detector.collator.max_length), "sentences": [], "nli_note": ""}
+        res["weakest_index"] = None
         if explain:
             t1 = time.perf_counter()
             ex = explain_fn(question, context, response, get_nli())
+            res["weakest_index"] = ex["weakest_index"]
             nms = (time.perf_counter() - t1) * 1000
             res["sentences"] = sentence_rows(ex)
             verdict = "flags" if ex["label"] == 1 else "does not flag"
@@ -339,12 +359,36 @@ def load_examples(path: str = EXAMPLES_PATH) -> list[dict]:
         return json.load(f)["examples"]
 
 
-EXAMPLE_KIND = {1: "faithful, not flagged", 2: "hallucinated, flagged", 3: "near the threshold",
-                4: "a miss"}
+LABEL_NAMES = {0: "faithful", 1: "hallucinated"}
 
 
-def example_label(i: int, ex: dict) -> str:
-    return f"Example {i + 1} ({EXAMPLE_KIND.get(ex['rule'], '')}) · RAGBench label: {ex['label_text']}"
+def example_kind(label: int, prob: float, threshold: float) -> str:
+    """What the example shows, from its RAGBench label and the run's saved score."""
+    flagged = prob >= threshold
+    if label == 1:
+        return "Hallucinated answer, correctly flagged" if flagged else "Hallucinated answer, missed"
+    return "Faithful answer, flagged by mistake" if flagged else "Faithful answer, correctly cleared"
+
+
+def example_label(i: int, ex: dict, threshold: float) -> str:
+    return f"{i + 1} · {example_kind(int(ex['label']), float(ex['prob']), threshold)}"
+
+
+def example_line(label: int, prob: float, threshold: float) -> str:
+    agrees = (prob >= threshold) == (label == 1)
+    return f"RAGBench label: {LABEL_NAMES[label]}. The checker {'agrees' if agrees else 'disagrees'}."
+
+
+def forget_if_edited(examples: list[dict], question: str, context: str, response: str,
+                     example_idx: int | None):
+    """On any field change: keep the loaded example only while the fields still hold its exact text.
+
+    Loading an example changes the fields too, but to the example's own text, so it is kept; any edit drops it
+    and clears its label line. Returns (example index or None, label line update).
+    """
+    if example_idx is not None and (question, context, response) == example_fields(examples, example_idx):
+        return example_idx, gr.update()
+    return None, ""
 
 
 def example_fields(examples: list[dict], i: int) -> tuple[str, str, str]:
@@ -390,6 +434,7 @@ def technical_markdown(detector, info: RunInfo) -> str:
              "- Threshold and tuned-on sources: the run's `metrics.json`; selection PR-AUC: its `val_history.json`."]
     if info.results_path:
         lines.append(f"- Test results: `{info.results_path}`.")
+    lines.append(f"- Sentence-level check: the Phase 6 zero-shot NLI baseline `{NLI_MODEL_ID}`.")
     return "\n".join(lines + ["", describe_model(detector)])
 
 
@@ -503,6 +548,25 @@ def header_markdown() -> str:
             "does not support.")
 
 
+UI_OUTPUT_NAMES = ["verdict", "example_line", "bar", "sentence", "timing", "trim_note", "nli_note", "table"]
+
+
+def make_ui_check(check: Callable[..., dict], info: RunInfo, examples: list[dict]) -> Callable:
+    """Gradio handler: check() plus the example's label line; returns values in UI_OUTPUT_NAMES order."""
+
+    def ui_check(q, c, r, explain, example_idx):
+        res = check(q, c, r, explain)
+        line = ""
+        if example_idx is not None:
+            line = example_line(int(examples[example_idx]["label"]), res["prob"], info.threshold)
+        table = (gr.update(value=sentence_table(res["sentences"], res["weakest_index"]), visible=True)
+                 if res["sentences"] else gr.update(value=None, visible=False))
+        return (res["verdict"], line, res["bar"], res["sentence"], res["timing"], res["trim_note"],
+                res["nli_note"], table)
+
+    return ui_check
+
+
 def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, score_fn=score,
                explain_fn=explain_nli, examples: list[dict] | None = None) -> gr.Blocks:
     predict = make_predict(detector, get_nli, score_fn)
@@ -524,7 +588,7 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
                             for start in range(0, len(examples), 2):
                                 with gr.Row(equal_height=True):
                                     for i in range(start, min(start + 2, len(examples))):
-                                        ex_btns.append(gr.Button(example_label(i, examples[i]),
+                                        ex_btns.append(gr.Button(example_label(i, examples[i], info.threshold),
                                                                  variant="secondary", min_width=140,
                                                                  elem_classes="hc-example"))
                         question = gr.Textbox(label="Question", lines=2, max_lines=4,
@@ -547,14 +611,16 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
                     with gr.Column(scale=1, min_width=320):
                         gr.Markdown("### Result")
                         verdict = gr.HTML(empty_verdict_html())
+                        ex_line = gr.Markdown("", elem_classes="hc-example-line")
                         bar = gr.HTML("")
                         sentence = gr.Markdown("")
                         timing = gr.Markdown("")
                         trimmed = gr.Markdown("")
                         nli_md = gr.Markdown("")
-                        table = gr.Dataframe(headers=SENTENCE_HEADERS, value=[], label="Sentence-level check",
+                        table = gr.Dataframe(headers=SENTENCE_HEADERS, value=None, label="Sentence-level check",
                                              interactive=False, wrap=True, visible=False,
-                                             column_widths=["8%", "60%", "16%", "16%"])
+                                             elem_classes="hc-sentences", max_height=900,
+                                             column_widths=["44px", "84px", "96px", "300px"])
 
                 with gr.Accordion("About this model", open=False):
                     gr.Markdown(about_markdown(detector, info))
@@ -576,27 +642,26 @@ def build_demo(detector, info: RunInfo, get_nli: Callable[[], object] | None, sc
             a_details = gr.JSON(label="Details")
         a_btn.click(predict, inputs=[a_q, a_c, a_r, a_nli], outputs=[a_prob, a_label, a_details], api_name="score")
 
-        outputs = [verdict, bar, sentence, timing, trimmed, nli_md, table]
-
-        def ui_check(q, c, r, ex):
-            res = check(q, c, r, ex)
-            return (res["verdict"], res["bar"], res["sentence"], res["timing"],
-                    res["trim_note"], res["nli_note"],
-                    gr.Dataframe(value=res["sentences"], visible=bool(res["sentences"])))
+        ex_state = gr.State(None)                 # index of the loaded example, None once an input is edited
+        outputs = [verdict, ex_line, bar, sentence, timing, trimmed, nli_md, table]   # UI_OUTPUT_NAMES order
+        ui_check = make_ui_check(check, info, examples)
+        inputs = [question, context, response, explain, ex_state]
 
         def ui_clear():
-            return ("", "", "", False, empty_verdict_html(), "", "", "", "", "",
-                    gr.Dataframe(value=[], visible=False))
+            return ("", "", "", False, None, empty_verdict_html(), "", "", "", "", "", "",
+                    gr.update(value=None, visible=False))
 
-        run_btn.click(ui_check, inputs=[question, context, response, explain], outputs=outputs,
-                      api_visibility="private")
-        clear_btn.click(ui_clear, inputs=None, outputs=[question, context, response, explain] + outputs,
+        run_btn.click(ui_check, inputs=inputs, outputs=outputs, api_visibility="private")
+        clear_btn.click(ui_clear, inputs=None, outputs=[question, context, response, explain, ex_state] + outputs,
                         api_visibility="private")
+        for box in (question, context, response):
+            box.change(lambda q, c, r, i: forget_if_edited(examples, q, c, r, i),
+                       inputs=[question, context, response, ex_state], outputs=[ex_state, ex_line],
+                       api_visibility="private", show_progress="hidden")
         for i, b in enumerate(ex_btns):
-            b.click(lambda i=i: example_fields(examples, i), inputs=None, outputs=[question, context, response],
-                    api_visibility="private").then(
-                ui_check, inputs=[question, context, response, explain], outputs=outputs,
-                api_visibility="private")
+            b.click(lambda i=i: (*example_fields(examples, i), i), inputs=None,
+                    outputs=[question, context, response, ex_state], api_visibility="private").then(
+                ui_check, inputs=inputs, outputs=outputs, api_visibility="private")
     return demo
 
 
