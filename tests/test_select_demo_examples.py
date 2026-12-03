@@ -19,12 +19,14 @@ def row(key, label, prob, source="ragbench_pubmedqa", words=10):
 
 def toy_rows():
     return [
-        # faithful and cleared (label 0, prob < thr): median of 0.01, 0.03, 0.05 -> 0.03
+        # faithful and cleared (label 0, prob < thr): f1 .01, f2 .03, f3 .05, n1 .098 -> index (4-1)//2 = 1 -> f2
         row("f1", 0, 0.01), row("f2", 0, 0.03), row("f3", 0, 0.05),
         # hallucinated and flagged (label 1, prob >= thr): lower-middle of 0.2, 0.5, 0.7, 0.9 -> 0.5
         row("h1", 1, 0.9), row("h2", 1, 0.2), row("h3", 1, 0.7), row("h4", 1, 0.5),
-        # missed hallucinations (label 1, prob < thr): median of 0.02, 0.06, 0.095 -> 0.06
-        row("m1", 1, 0.02), row("m2", 1, 0.06), row("m3", 1, 0.095),
+        # missed hallucinations (label 1, prob < thr): median of 0.02, 0.06, 0.094 -> 0.06
+        row("m1", 1, 0.02), row("m2", 1, 0.06), row("m3", 1, 0.094),
+        # inside the rule-3 margin (|prob - thr| < 0.005): never the borderline pick, but still a rule-1 candidate
+        row("n1", 0, 0.098),
         # filtered out: other source, long context
         row("x1", 0, 0.03, source="medhallu"), row("x2", 1, 0.5, words=400),
     ]
@@ -34,7 +36,7 @@ def test_picks_follow_the_rule_in_order():
     picks = sde.pick_examples(toy_rows(), THR)
     assert [p["rule"] for p in picks] == [1, 2, 3, 4]
     assert [p["row_key"] for p in picks][:2] == ["f2", "h4"]
-    assert picks[2]["row_key"] == "m3"                  # |0.095 - 0.10| is the smallest gap
+    assert picks[2]["row_key"] == "m3"                  # gap 0.006; n1 (gap 0.002) is inside the margin
     assert picks[3]["row_key"] == "m1"                  # m3 already taken: m1 .02, m2 .06 -> index (2-1)//2 = 0
 
 
@@ -99,3 +101,16 @@ def test_example_record_fields():
                         "question", "context", "response"}
     assert rec["label_text"] == "hallucinated" and rec["response"] == picks[1]["answer"]
     json.dumps(rec)
+
+
+def test_borderline_rule_skips_rows_inside_the_margin():
+    assert sde.BORDERLINE_MARGIN == 0.005
+    rows = [row("a", 0, 0.1001), row("b", 1, 0.0975), row("c", 0, 0.106), row("d", 1, 0.093)]
+    assert sde.closest_to([r for r in rows if sde.outside_margin(r, THR)], THR)["row_key"] == "c"
+    assert sde.outside_margin(row("e", 0, 0.1051), THR) and not sde.outside_margin(row("f", 0, 0.1049), THR)
+
+
+def test_borderline_rule_with_every_row_inside_the_margin_raises():
+    rows = [row("f1", 0, 0.01), row("h1", 1, 0.5), row("b1", 0, 0.099), row("b2", 0, 0.101)]
+    with pytest.raises(sde.NoCandidateError, match="rule 3"):
+        sde.pick_examples(rows, THR)

@@ -12,7 +12,9 @@ Rule (fixed before looking at the rows; source and word limit are never relaxed)
     pool   = clean test rows with source ragbench_pubmedqa and a context under 250 words (whitespace split)
     rule 1 = faithful, correctly not flagged:      label 0, prob <  threshold, lower-median prob
     rule 2 = hallucinated, correctly flagged:      label 1, prob >= threshold, lower-median prob
-    rule 3 = borderline:                           any label, smallest |prob - threshold|
+    rule 3 = borderline:                           any label, |prob - threshold| >= 0.005, smallest gap
+             (the margin keeps the pick clearly on one side, so another device's tiny score drift
+             cannot flip its verdict)
     rule 4 = model miss:                           label 1, prob <  threshold, lower-median prob
     Rules run in order 1..4; each excludes rows already picked, so the four row_keys are distinct.
     Lower-median = element (n - 1) // 2 after sorting by (prob, row_key): always one real row.
@@ -34,6 +36,7 @@ DEFAULT_RUN_DIR = "runs/run_seed44_20261126_011515"
 SOURCE = "ragbench_pubmedqa"
 MAX_CONTEXT_WORDS = 250
 LABEL_TEXT = {0: "faithful", 1: "hallucinated"}
+BORDERLINE_MARGIN = 0.005
 
 
 class NoCandidateError(ValueError):
@@ -49,6 +52,10 @@ def closest_to(rows: list[dict], threshold: float) -> dict:
     return min(rows, key=lambda r: (abs(r["prob"] - threshold), r["row_key"]))
 
 
+def outside_margin(r: dict, threshold: float, margin: float = BORDERLINE_MARGIN) -> bool:
+    return abs(r["prob"] - threshold) >= margin
+
+
 def rules(threshold: float) -> list[tuple[int, str, Callable[[dict], bool], Callable[[list[dict]], dict]]]:
     """(number, text, candidate filter, picker), in the order they run."""
     return [
@@ -56,8 +63,9 @@ def rules(threshold: float) -> list[tuple[int, str, Callable[[dict], bool], Call
          lambda r: r["label"] == 0 and r["prob"] < threshold, lower_median),
         (2, f"hallucinated (label 1), score >= {threshold:g}: lower-median score",
          lambda r: r["label"] == 1 and r["prob"] >= threshold, lower_median),
-        (3, f"borderline: score closest to the threshold {threshold:g} (any label)",
-         lambda r: True, lambda rs: closest_to(rs, threshold)),
+        (3, f"borderline: score closest to the threshold {threshold:g} with a gap of at least "
+            f"{BORDERLINE_MARGIN:g} (any label)",
+         lambda r: outside_margin(r, threshold), lambda rs: closest_to(rs, threshold)),
         (4, f"model miss: hallucinated (label 1), score < {threshold:g}: lower-median score",
          lambda r: r["label"] == 1 and r["prob"] < threshold, lower_median),
     ]
