@@ -4,6 +4,24 @@ A supervised faithfulness detector: a ModernBERT cross-encoder that scores how l
 generation (RAG) response is to be unsupported by its retrieved context. It is trained on general data
 (RAGTruth and HaluEval) and evaluated on clinical RAG data (RAGBench PubMedQA and CovidQA, MedHallu).
 
+## Try the demo
+
+The demo checks whether a RAG response says things its retrieved context does not support, using the G+C detector
+(seed 44, threshold 0.10), whose weights download from the
+[Hugging Face Hub](https://huggingface.co/Prajakta2812/hallucination-detector-gc-seed44) on first start. From the
+repository root:
+
+```bash
+pip install -r requirements-app.txt
+```
+
+```bash
+HD_HUB_REPO=Prajakta2812/hallucination-detector-gc-seed44 HD_RESULTS_JSON=results/rq2/run_seed44_20261126_011515.json python -m app.app
+```
+
+Then open http://127.0.0.1:7860. Research prototype, not for clinical use. Details and options:
+[app/README.md](app/README.md).
+
 Research questions:
 
 - **RQ1 Transfer.** How well does the general model (G, trained on RAGTruth + HaluEval) detect hallucinations
@@ -131,7 +149,7 @@ dirty flag, creation time).
 ## Repository layout
 
 ```
-app/          Gradio demo and API (app.py), with its own README for a Hugging Face Space
+app/          Gradio demo and API (app.py), with its own README
 configs/      training configs: base.yaml (G), c.yaml (C), gc.yaml (G+C), test_config.yaml (smoke test only)
 data/         processed datasets: unified/ (v1 general), unified_v2/ (general with query, used for training), clinical/
 results/      reports (.md), metrics and predictions (.json, .jsonl), latency, figures; indexed in results/README.md
@@ -359,16 +377,9 @@ score against the threshold, an optional sentence-level check with the NLI basel
 clean PubMedQA test set, and the checkpoint's test results read from `results/rq2/`. The score is not a calibrated
 probability.
 
-```bash
-pip install -r requirements-app.txt
-```
-
-```bash
-python -m app.app
-```
-
-Open http://127.0.0.1:7860. The run folder needs `config_snapshot.json`, `metrics.json` and `best.pt` (or pass
-the weights with `--checkpoint`, or a Hugging Face model repo with `--hub-repo`). The `/score` endpoint is unchanged
+To install and start it with the weights from the Hugging Face Hub, see [Try the demo](#try-the-demo). Checkpoints
+are not committed, so a plain `python -m app.app` works only if `runs/run_seed44_20261126_011515/best.pt` is present
+locally (or pass the weights with `--checkpoint`). The `/score` endpoint is unchanged
 from the earlier demo and is callable from Python (`gradio_client` is installed with gradio). The question, context
 and response below are illustrative input, not taken from the datasets:
 
@@ -388,7 +399,7 @@ prob, label, details = client.predict(
 # details: {"prob", "label", "threshold", "model_id"} (plus "nli" when requested)
 ```
 
-The example rule, the four row ids and deployment to a Hugging Face Space are in [app/README.md](app/README.md).
+The example rule, the four row ids and all run options are in [app/README.md](app/README.md).
 This is a research prototype, not a clinical tool.
 
 ## Testing
